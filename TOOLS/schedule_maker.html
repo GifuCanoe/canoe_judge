@@ -1,0 +1,1935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>大会スケジュール作成ツール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* A4用紙プレビュー用スタイル */
+    .a4-sheet {
+      background: #ffffff;
+      color: #111827;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+      margin: 0 auto;
+      box-sizing: border-box;
+    }
+
+    .a4-portrait {
+      width: 210mm;
+      min-height: 297mm;
+      padding: 12mm 14mm;
+    }
+
+    .a4-landscape {
+      width: 297mm;
+      min-height: 210mm;
+      padding: 10mm 14mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .a4-sheet {
+        box-shadow: none !important;
+        margin: 0 !important;
+        width: 100% !important;
+        min-height: auto !important;
+        padding: 8mm !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <!-- 上部ヘッダー・操作バー -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="w-full px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          大会スケジュール作成ツール
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+          編集画面は画面幅いっぱいで操作でき、プレビューボタンを押すとA4用紙（縦・横）の印刷イメージ幅で確認できます。
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onclick="openPreviewModal('portrait')"
+          class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+        >
+          A4プレビューを表示
+        </button>
+        <button
+          type="button"
+          onclick="triggerDirectPrint()"
+          class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+        >
+          印刷 / PDF保存
+        </button>
+      </div>
+    </div>
+
+    <!-- 開催日タブバー -->
+    <div id="dayTabsContainer" class="w-full px-4 sm:px-6 pb-3 flex flex-wrap items-center gap-2"></div>
+  </header>
+
+  <!-- 通知バナー -->
+  <div id="statusBannerWrap" class="w-full px-4 sm:px-6 pt-4 hidden no-print">
+    <div id="statusBanner" class="w-full rounded-xl border border-blue-200 bg-blue-50 text-blue-900 px-4 py-3 text-sm font-medium flex items-center justify-between gap-3">
+      <span id="statusBannerText"></span>
+      <button
+        type="button"
+        onclick="clearBanner()"
+        class="text-xs px-2.5 py-1 rounded-md bg-white/80 hover:bg-white text-blue-900 border border-blue-200 cursor-pointer"
+      >
+        閉じる
+      </button>
+    </div>
+  </div>
+
+  <!-- メイン編集エリア（全幅） -->
+  <main class="w-full px-4 sm:px-6 py-5 space-y-6 no-print">
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5">
+      <!-- 大会情報・日程メタ設定 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label for="metaEventTitle" class="block text-xs font-semibold text-slate-600 mb-1.5">
+            大会名
+          </label>
+          <input
+            id="metaEventTitle"
+            type="text"
+            oninput="handleMetaInput()"
+            placeholder="例: 第56回中部カヌースラローム選手権大会"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+        </div>
+
+        <div>
+          <label for="metaEventSubtitle" class="block text-xs font-semibold text-slate-600 mb-1.5">
+            サブタイトル・併記大会名
+          </label>
+          <input
+            id="metaEventSubtitle"
+            type="text"
+            oninput="handleMetaInput()"
+            placeholder="例: 兼 令和8年度JCFランキングポイント対象大会"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+        </div>
+
+        <div>
+          <label for="metaDayDateLabel" class="block text-xs font-semibold text-slate-600 mb-1.5">
+            選択中の開催日表示
+          </label>
+          <input
+            id="metaDayDateLabel"
+            type="text"
+            oninput="handleDayDateLabelInput()"
+            placeholder="例: 2026/10/10（1日目）"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+        </div>
+      </div>
+
+      <!-- 連携・CSV操作ツールバー -->
+      <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+        <button
+          type="button"
+          onclick="addNewDay()"
+          class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+        >
+          + 開催日を追加
+        </button>
+
+        <div class="h-5 w-px bg-slate-200 mx-1 hidden sm:block"></div>
+
+        <label class="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
+          受付/スタートリストCSV読込
+          <input type="file" accept=".csv" class="hidden" onchange="handleStartlistCsvImport(event)">
+        </label>
+
+        <button
+          type="button"
+          onclick="applyImportedCountsToActiveDay()"
+          class="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer"
+        >
+          読込済みの予選発艇数を既存行に反映
+        </button>
+
+        <button
+          type="button"
+          onclick="exportScheduleCsv()"
+          class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+        >
+          スケジュールCSV出力
+        </button>
+
+        <label class="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
+          スケジュールCSV読込（再編集）
+          <input type="file" accept=".csv" class="hidden" onchange="handleScheduleCsvImport(event)">
+        </label>
+
+        <button
+          type="button"
+          onclick="resetDemoData()"
+          class="px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
+        >
+          初期サンプルに戻す
+        </button>
+      </div>
+
+      <!-- 予選→決勝・表彰式 一括生成パネル -->
+      <div class="rounded-xl border border-purple-200 bg-purple-50/70 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+            <span class="font-bold text-purple-900">予選→決勝 一括生成:</span>
+
+            <label class="flex items-center gap-1.5 text-slate-700">
+              <span>決勝開始まで(分):</span>
+              <input
+                id="finalsBreakMin"
+                type="number"
+                min="0"
+                value="30"
+                class="w-20 rounded-md border border-purple-300 bg-white px-2 py-1 text-sm"
+              >
+            </label>
+
+            <label class="flex items-center gap-1.5 text-slate-700">
+              <span>決勝種日間Interval(分):</span>
+              <input
+                id="finalsGapMin"
+                type="number"
+                min="0"
+                value="3"
+                class="w-20 rounded-md border border-purple-300 bg-white px-2 py-1 text-sm"
+              >
+            </label>
+
+            <label class="flex items-center gap-1.5 text-slate-700">
+              <span>決勝発艇間隔(秒):</span>
+              <input
+                id="finalsIntervalSec"
+                type="number"
+                min="1"
+                value="60"
+                class="w-20 rounded-md border border-purple-300 bg-white px-2 py-1 text-sm"
+              >
+            </label>
+
+            <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
+              <input id="includeGateTeardown" type="checkbox" checked class="rounded border-purple-300">
+              <span>ゲート撤去Interval</span>
+            </label>
+
+            <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
+              <input id="includeAwardCeremony" type="checkbox" checked class="rounded border-purple-300">
+              <span>表彰式・閉会式を追加</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onclick="buildOrUpdateFinalsFlow(false)"
+              class="px-4 py-2 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+            >
+              + 予選から決勝・表彰式を一括生成
+            </button>
+            <button
+              type="button"
+              onclick="buildOrUpdateFinalsFlow(true)"
+              class="px-3.5 py-2 rounded-lg bg-white hover:bg-purple-100 text-purple-900 border border-purple-300 text-xs sm:text-sm font-semibold transition cursor-pointer"
+            >
+              既存決勝の艇数・時刻を最新化
+            </button>
+          </div>
+        </div>
+        <p class="text-xs text-purple-800">
+          ※各予選行に設定された「勝ち上がり数」や「AB決勝（A+B合計）」を引き継ぎ、決勝見出し行・各決勝競技行・撤収Interval・表彰式をまとめて生成します。決勝行は確定競技のため進行方式は未選択（none）になります。
+        </p>
+      </div>
+
+      <!-- スケジュール編集テーブル -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full border-collapse text-left text-xs sm:text-sm">
+          <thead class="bg-slate-100 text-slate-700">
+            <tr>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-12 text-center">#</th>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-32">種別</th>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-36">開始時刻</th>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-36">終了時刻</th>
+              <th class="py-2.5 px-3 border-b border-slate-200">種目・内容 / 勝ち上がり設定</th>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-24">発艇数</th>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-44">間隔(秒) / 補足</th>
+              <th class="py-2.5 px-3 border-b border-slate-200 w-36 text-center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- A4印刷イメージプレビューモーダル -->
+  <div
+    id="a4PreviewModal"
+    onclick="handleBackdropClick(event)"
+    class="fixed inset-0 z-50 hidden bg-slate-900/75 backdrop-blur-xs overflow-y-auto p-4 sm:p-8"
+  >
+    <div class="max-w-6xl mx-auto space-y-4">
+      <div class="bg-white rounded-xl shadow-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-bold text-slate-800">A4印刷プレビュー</span>
+          <button
+            id="btnPortrait"
+            type="button"
+            onclick="setOrientation('portrait')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white cursor-pointer"
+          >
+            A4 縦
+          </button>
+          <button
+            id="btnLandscape"
+            type="button"
+            onclick="setOrientation('landscape')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer"
+          >
+            A4 横
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            onclick="window.print()"
+            class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+          >
+            この向きで印刷 / PDF保存
+          </button>
+          <button
+            type="button"
+            onclick="closePreviewModal()"
+            class="px-3.5 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer"
+          >
+            閉じる (Esc)
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto pb-8">
+        <div id="a4SheetContainer" class="a4-sheet a4-portrait"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "tournament_schedule_maker_v1";
+    const BRIDGE_STORAGE_KEY = "startlist_to_schedule_bridge_v1";
+
+    let appState = null;
+    let previewOrientation = "portrait";
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function parseTimeToSeconds(timeStr) {
+      if (!timeStr || typeof timeStr !== "string") return null;
+      const trimmed = timeStr.trim();
+      const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (!match) return null;
+      const h = parseInt(match[1], 10);
+      const m = parseInt(match[2], 10);
+      const s = match[3] ? parseInt(match[3], 10) : 0;
+      if (h < 0 || h > 47 || m < 0 || m > 59 || s < 0 || s > 59) return null;
+      return h * 3600 + m * 60 + s;
+    }
+
+    function formatSecondsToTime(totalSec) {
+      const safe = ((Math.round(totalSec) % 86400) + 86400) % 86400;
+      const h = Math.floor(safe / 3600);
+      const m = Math.floor((safe % 3600) / 60);
+      const s = safe % 60;
+      return [
+        String(h).padStart(2, "0"),
+        String(m).padStart(2, "0"),
+        String(s).padStart(2, "0")
+      ].join(":");
+    }
+
+    function formatIntervalDisplay(intervalSec, note = "") {
+      const sec = Math.max(1, parseInt(intervalSec, 10) || 60);
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      const base = `${m}:${String(s).padStart(2, "0")}`;
+      const cleanNote = String(note || "").trim();
+      return cleanNote ? `${base}　${cleanNote}` : base;
+    }
+
+    function parseIntervalMinutesFromLabel(label) {
+      const m = String(label || "").match(/(\d+)\s*分/);
+      return m ? Math.max(0, parseInt(m[1], 10)) : 5;
+    }
+
+    function updateIntervalMinutesInLabel(label, mins) {
+      const safeMins = Math.max(0, parseInt(mins, 10) || 0);
+      const raw = String(label || "").trim();
+      if (!raw) return `Interval(${safeMins}分)`;
+      if (/(\d+)\s*分/.test(raw)) {
+        return raw.replace(/(\d+)\s*分/, `${safeMins}分`);
+      }
+      return `${raw}(${safeMins}分)`;
+    }
+
+    function syncAllTimeInputsInDom(day) {
+      if (!day || !Array.isArray(day.items)) return;
+      day.items.forEach((item, idx) => {
+        const startEl = document.getElementById(`startTimeInput_${idx}`);
+        const endEl = document.getElementById(`endTimeInput_${idx}`);
+        if (startEl && document.activeElement !== startEl) {
+          startEl.value = item.startTime;
+        }
+        if (endEl && document.activeElement !== endEl) {
+          endEl.value = item.endTime;
+        }
+      });
+    }
+
+    function syncAbFinalCounts(item, sourceField) {
+      if (!item || item.progressionMode !== "ab_final") return;
+      const total = Math.max(0, parseInt(item.startCount, 10) || 0);
+      const hasA = item.aFinalCount !== "" && item.aFinalCount !== undefined && item.aFinalCount !== null;
+      const hasB = item.bFinalCount !== "" && item.bFinalCount !== undefined && item.bFinalCount !== null;
+
+      let a = hasA ? Math.max(0, parseInt(item.aFinalCount, 10) || 0) : null;
+      let b = hasB ? Math.max(0, parseInt(item.bFinalCount, 10) || 0) : null;
+
+      if (sourceField === "init") {
+        // AB決勝を選択したときは発艇数をA決勝の初期値にする
+        item.aFinalCount = total > 0 ? total : "";
+        item.bFinalCount = total > 0 ? 0 : "";
+      } else if (sourceField === "a") {
+        if (a !== null) {
+          if (total > 0 && a > total) a = total;
+          item.aFinalCount = a;
+          if (total > 0) {
+            item.bFinalCount = Math.max(0, total - a);
+          }
+        } else {
+          item.aFinalCount = "";
+        }
+      } else if (sourceField === "b") {
+        if (b !== null) {
+          if (total > 0 && b > total) b = total;
+          item.bFinalCount = b;
+          if (total > 0) {
+            item.aFinalCount = Math.max(0, total - b);
+          }
+        } else {
+          item.bFinalCount = "";
+        }
+      } else {
+        if (total > 0) {
+          if (a === null && b === null) {
+            item.aFinalCount = total;
+            item.bFinalCount = 0;
+          } else if (a !== null) {
+            if (a > total) a = total;
+            item.aFinalCount = a;
+            item.bFinalCount = Math.max(0, total - a);
+          } else if (b !== null) {
+            if (b > total) b = total;
+            item.bFinalCount = b;
+            item.aFinalCount = Math.max(0, total - b);
+          }
+        } else {
+          item.aFinalCount = a !== null ? a : "";
+          item.bFinalCount = b !== null ? b : "";
+        }
+      }
+    }
+
+    function normalizeScheduleItem(raw) {
+      const type = ["event", "operation", "interval", "heading"].includes(raw?.type)
+        ? raw.type
+        : "event";
+      const progressionMode = ["none", "single_adv", "ab_final", "custom"].includes(raw?.progressionMode)
+        ? raw.progressionMode
+        : "none";
+
+      const item = {
+        type,
+        startTime: raw?.startTime || "09:00:00",
+        endTime: raw?.endTime || raw?.startTime || "09:00:00",
+        manualStart: Boolean(raw?.manualStart),
+        manualEnd: Boolean(raw?.manualEnd),
+        label: raw?.label ?? "",
+        startCount: raw?.startCount !== undefined && raw?.startCount !== "" ? Math.max(0, parseInt(raw.startCount, 10) || 0) : "",
+        intervalSec: raw?.intervalSec !== undefined && raw?.intervalSec !== "" ? Math.max(1, parseInt(raw.intervalSec, 10) || 60) : 60,
+        intervalNote: raw?.intervalNote ?? "",
+        progressionMode,
+        advancementCount: raw?.advancementCount !== undefined && raw?.advancementCount !== "" ? Math.max(0, parseInt(raw.advancementCount, 10) || 0) : "",
+        aFinalCount: raw?.aFinalCount !== undefined && raw?.aFinalCount !== "" ? Math.max(0, parseInt(raw.aFinalCount, 10) || 0) : "",
+        bFinalCount: raw?.bFinalCount !== undefined && raw?.bFinalCount !== "" ? Math.max(0, parseInt(raw.bFinalCount, 10) || 0) : "",
+        customProgressionText: raw?.customProgressionText ?? ""
+      };
+
+      if (item.type === "event" && item.progressionMode === "ab_final") {
+        syncAbFinalCounts(item, "total");
+      }
+      return item;
+    }
+
+    function createDefaultState() {
+      return {
+        eventTitle: "第56回中部カヌースラローム・ワイルドウォーター選手権大会",
+        eventSubtitle: "兼 第7回全国ジュニアカヌースラローム揖斐川大会",
+        activeDayKey: "day_1",
+        importedCountsByClass: {},
+        days: {
+          day_1: {
+            tabLabel: "1日目",
+            dateLabel: "2026/10/11（1日目）",
+            items: [
+              normalizeScheduleItem({
+                type: "operation",
+                startTime: "08:00:00",
+                endTime: "08:30:00",
+                manualStart: true,
+                manualEnd: true,
+                label: "競技役員打合せ"
+              }),
+              normalizeScheduleItem({
+                type: "operation",
+                startTime: "08:00:00",
+                endTime: "08:30:00",
+                manualStart: true,
+                manualEnd: true,
+                label: "全競技受付・検定（検定はライフジャケットのみ）"
+              }),
+              normalizeScheduleItem({
+                type: "interval",
+                startTime: "08:30:00",
+                endTime: "08:40:00",
+                label: "Interval(10分)"
+              }),
+              normalizeScheduleItem({
+                type: "event",
+                startTime: "08:40:00",
+                endTime: "08:45:00",
+                manualEnd: true,
+                label: "フォアラン",
+                startCount: 5,
+                intervalSec: 60
+              }),
+              normalizeScheduleItem({
+                type: "interval",
+                startTime: "08:45:00",
+                endTime: "09:00:00",
+                label: "Interval(15分)"
+              }),
+              normalizeScheduleItem({
+                type: "heading",
+                startTime: "09:00:00",
+                endTime: "09:00:00",
+                label: "スラローム予選"
+              }),
+              normalizeScheduleItem({
+                type: "event",
+                startTime: "09:00:00",
+                endTime: "09:07:00",
+                label: "男子C1",
+                startCount: 8,
+                intervalSec: 60,
+                progressionMode: "ab_final",
+                aFinalCount: 7,
+                bFinalCount: 1
+              }),
+              normalizeScheduleItem({
+                type: "interval",
+                startTime: "09:07:00",
+                endTime: "09:10:00",
+                label: "Interval(3分)"
+              }),
+              normalizeScheduleItem({
+                type: "event",
+                startTime: "09:10:00",
+                endTime: "09:24:00",
+                manualEnd: true,
+                label: "女子K1",
+                startCount: 11,
+                intervalSec: 60,
+                intervalNote: "一部2:00",
+                progressionMode: "ab_final",
+                aFinalCount: 7,
+                bFinalCount: 4
+              })
+            ]
+          }
+        }
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.days || Object.keys(parsed.days).length === 0) {
+          return createDefaultState();
+        }
+        Object.values(parsed.days).forEach((d) => {
+          d.items = (d.items || []).map(normalizeScheduleItem);
+        });
+        if (!parsed.activeDayKey || !parsed.days[parsed.activeDayKey]) {
+          parsed.activeDayKey = Object.keys(parsed.days)[0];
+        }
+        return parsed;
+      } catch (e) {
+        console.error(e);
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function getActiveDay() {
+      if (!appState || !appState.days) return null;
+      return appState.days[appState.activeDayKey] || Object.values(appState.days)[0] || null;
+    }
+
+    function setBanner(text) {
+      const wrap = document.getElementById("statusBannerWrap");
+      const el = document.getElementById("statusBannerText");
+      if (!wrap || !el) return;
+      el.textContent = text;
+      wrap.classList.remove("hidden");
+    }
+
+    function clearBanner() {
+      const wrap = document.getElementById("statusBannerWrap");
+      if (wrap) wrap.classList.add("hidden");
+    }
+
+    function recalculateScheduleTimes(day) {
+      if (!day || !Array.isArray(day.items) || day.items.length === 0) return;
+
+      let cursorSec = parseTimeToSeconds(day.items[0].startTime) ?? 9 * 3600;
+
+      day.items.forEach((item, idx) => {
+        item.manualStart = false;
+        if (idx === 0) {
+          const parsedFirst = parseTimeToSeconds(item.startTime);
+          cursorSec = parsedFirst !== null ? parsedFirst : 9 * 3600;
+          item.startTime = formatSecondsToTime(cursorSec);
+        } else {
+          item.startTime = formatSecondsToTime(cursorSec);
+        }
+
+        if (item.type === "heading") {
+          item.endTime = item.startTime;
+          return;
+        }
+
+        if (item.type === "interval") {
+          const mins = parseIntervalMinutesFromLabel(item.label);
+          const endSec = cursorSec + mins * 60;
+          item.endTime = formatSecondsToTime(endSec);
+          cursorSec = endSec;
+          return;
+        }
+
+        if (item.type === "operation") {
+          if (item.manualEnd) {
+            const parsedEnd = parseTimeToSeconds(item.endTime);
+            const endSec = parsedEnd !== null ? parsedEnd : cursorSec + 1800;
+            item.endTime = formatSecondsToTime(endSec);
+            cursorSec = endSec;
+          } else {
+            const endSec = cursorSec + 1800;
+            item.endTime = formatSecondsToTime(endSec);
+            cursorSec = endSec;
+          }
+          return;
+        }
+
+        // event
+        if (item.manualEnd) {
+          const parsedEnd = parseTimeToSeconds(item.endTime);
+          const endSec = parsedEnd !== null ? parsedEnd : cursorSec;
+          item.endTime = formatSecondsToTime(endSec);
+          cursorSec = endSec;
+          return;
+        }
+
+        const count = Math.max(0, parseInt(item.startCount, 10) || 0);
+        const intervalSec = Math.max(1, parseInt(item.intervalSec, 10) || 60);
+        const durationSec = count > 1 ? (count - 1) * intervalSec : 0;
+        const endSec = cursorSec + durationSec;
+        item.endTime = formatSecondsToTime(endSec);
+        cursorSec = endSec;
+      });
+    }
+
+    function renderDayTabs() {
+      const container = document.getElementById("dayTabsContainer");
+      if (!container || !appState) return;
+      const entries = Object.entries(appState.days);
+      container.innerHTML = entries.map(([key, day], index) => {
+        const isActive = key === appState.activeDayKey;
+        const label = day.tabLabel || `${index + 1}日目`;
+        return `
+          <div class="inline-flex items-center rounded-lg border ${isActive ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"} overflow-hidden">
+            <button
+              type="button"
+              onclick="switchDay('${escapeHtml(key)}')"
+              class="px-3.5 py-1.5 text-xs sm:text-sm font-semibold cursor-pointer"
+            >
+              ${escapeHtml(label)}
+            </button>
+            ${entries.length > 1 ? `
+              <button
+                type="button"
+                onclick="deleteDay('${escapeHtml(key)}')"
+                title="この開催日を削除"
+                class="px-2 py-1.5 text-xs ${isActive ? "hover:bg-blue-700 text-blue-100" : "hover:bg-slate-200 text-slate-400"} cursor-pointer"
+              >
+                ×
+              </button>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function switchDay(dayKey) {
+      if (!appState.days[dayKey]) return;
+      appState.activeDayKey = dayKey;
+      saveState();
+      renderAll();
+    }
+
+    function addNewDay() {
+      const count = Object.keys(appState.days).length + 1;
+      const newKey = `day_${Date.now()}`;
+      appState.days[newKey] = {
+        tabLabel: `${count}日目`,
+        dateLabel: `${count}日目`,
+        items: [
+          normalizeScheduleItem({
+            type: "operation",
+            startTime: "08:00:00",
+            endTime: "08:30:00",
+            manualStart: true,
+            manualEnd: true,
+            label: "競技役員打合せ"
+          }),
+          normalizeScheduleItem({
+            type: "heading",
+            startTime: "09:00:00",
+            label: "競技開始"
+          }),
+          normalizeScheduleItem({
+            type: "event",
+            startTime: "09:00:00",
+            label: "男子K1",
+            startCount: 10,
+            intervalSec: 60
+          })
+        ]
+      };
+      appState.activeDayKey = newKey;
+      recalculateScheduleTimes(appState.days[newKey]);
+      saveState();
+      renderAll();
+    }
+
+    function deleteDay(dayKey) {
+      const keys = Object.keys(appState.days);
+      if (keys.length <= 1) return;
+      delete appState.days[dayKey];
+      if (appState.activeDayKey === dayKey) {
+        appState.activeDayKey = Object.keys(appState.days)[0];
+      }
+      saveState();
+      renderAll();
+    }
+
+    function handleMetaInput() {
+      appState.eventTitle = document.getElementById("metaEventTitle").value;
+      appState.eventSubtitle = document.getElementById("metaEventSubtitle").value;
+      saveState();
+    }
+
+    function handleDayDateLabelInput() {
+      const day = getActiveDay();
+      if (!day) return;
+      day.dateLabel = document.getElementById("metaDayDateLabel").value;
+      saveState();
+    }
+
+    function addScheduleItem(type, explicitInsertIndex = null) {
+      const day = getActiveDay();
+      if (!day) return;
+
+      let insertIdx = day.items.length;
+      if (typeof explicitInsertIndex === "number" && !Number.isNaN(explicitInsertIndex)) {
+        insertIdx = Math.max(0, Math.min(day.items.length, explicitInsertIndex));
+      }
+
+      const prevItem = insertIdx > 0 ? day.items[insertIdx - 1] : null;
+      const startTime = prevItem ? (prevItem.endTime || prevItem.startTime) : "09:00:00";
+
+      let newItem;
+      if (type === "interval") {
+        newItem = normalizeScheduleItem({
+          type: "interval",
+          startTime,
+          label: "Interval(5分)"
+        });
+      } else if (type === "operation") {
+        newItem = normalizeScheduleItem({
+          type: "operation",
+          startTime,
+          manualEnd: true,
+          label: "運営・式典"
+        });
+      } else if (type === "heading") {
+        newItem = normalizeScheduleItem({
+          type: "heading",
+          startTime,
+          label: "見出し"
+        });
+      } else {
+        newItem = normalizeScheduleItem({
+          type: "event",
+          startTime,
+          label: "新規種目",
+          startCount: 8,
+          intervalSec: 60
+        });
+      }
+
+      day.items.splice(insertIdx, 0, newItem);
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+    }
+
+    function removeScheduleItem(idx) {
+      const day = getActiveDay();
+      if (!day || idx < 0 || idx >= day.items.length) return;
+      day.items.splice(idx, 1);
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+    }
+
+    function moveScheduleItem(idx, delta) {
+      const day = getActiveDay();
+      if (!day) return;
+      const target = idx + delta;
+      if (target < 0 || target >= day.items.length) return;
+      const tmp = day.items[idx];
+      day.items[idx] = day.items[target];
+      day.items[target] = tmp;
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+    }
+
+    function handleItemTypeChange(idx, newType) {
+      const day = getActiveDay();
+      if (!day || !day.items[idx]) return;
+      const item = day.items[idx];
+      item.type = newType;
+      if (newType === "interval" && !item.label) {
+        item.label = "Interval(5分)";
+      }
+      if (newType === "operation" && !item.manualEnd) {
+        item.manualEnd = true;
+      }
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+    }
+
+    function handleStartTimeChange(idx, value) {
+      const day = getActiveDay();
+      if (!day || idx !== 0 || !day.items[0]) return;
+      const parsed = parseTimeToSeconds(value);
+      if (parsed === null) return;
+      day.items[0].startTime = formatSecondsToTime(parsed);
+      recalculateScheduleTimes(day);
+      saveState();
+      syncAllTimeInputsInDom(day);
+    }
+
+    function handleEndTimeChange(idx, value) {
+      const day = getActiveDay();
+      if (!day || !day.items[idx]) return;
+      const parsed = parseTimeToSeconds(value);
+      if (parsed === null) return;
+      day.items[idx].endTime = formatSecondsToTime(parsed);
+      day.items[idx].manualEnd = true;
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+    }
+
+    function resetManualEndTime(idx) {
+      const day = getActiveDay();
+      if (!day || !day.items[idx]) return;
+      day.items[idx].manualEnd = false;
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+    }
+
+    function handleItemFieldChange(idx, field, value, shouldRerender = false) {
+      const day = getActiveDay();
+      if (!day || !day.items[idx]) return;
+      const item = day.items[idx];
+
+      if (field === "startCount") {
+        item.startCount = value === "" ? "" : Math.max(0, parseInt(value, 10) || 0);
+        if (item.progressionMode === "ab_final") {
+          syncAbFinalCounts(item, "total");
+        }
+      } else if (field === "intervalSec") {
+        item.intervalSec = Math.max(1, parseInt(value, 10) || 60);
+      } else if (field === "intervalMinutes") {
+        item.label = updateIntervalMinutesInLabel(item.label, value);
+        const labelInput = document.getElementById(`labelInput_${idx}`);
+        if (labelInput && document.activeElement !== labelInput) {
+          labelInput.value = item.label;
+        }
+      } else if (field === "progressionMode") {
+        item.progressionMode = value;
+        if (value === "ab_final") {
+          syncAbFinalCounts(item, "init");
+        }
+        shouldRerender = true;
+      } else if (field === "advancementCount") {
+        item.advancementCount = value === "" ? "" : Math.max(0, parseInt(value, 10) || 0);
+      } else if (field === "aFinalCount") {
+        item.aFinalCount = value === "" ? "" : Math.max(0, parseInt(value, 10) || 0);
+        syncAbFinalCounts(item, "a");
+        const aInput = document.getElementById(`aFinalInput_${idx}`);
+        if (aInput && document.activeElement !== aInput) {
+          aInput.value = item.aFinalCount;
+        }
+        const bInput = document.getElementById(`bFinalInput_${idx}`);
+        if (bInput && document.activeElement !== bInput) {
+          bInput.value = item.bFinalCount;
+        }
+      } else if (field === "bFinalCount") {
+        item.bFinalCount = value === "" ? "" : Math.max(0, parseInt(value, 10) || 0);
+        syncAbFinalCounts(item, "b");
+        const bInput = document.getElementById(`bFinalInput_${idx}`);
+        if (bInput && document.activeElement !== bInput) {
+          bInput.value = item.bFinalCount;
+        }
+        const aInput = document.getElementById(`aFinalInput_${idx}`);
+        if (aInput && document.activeElement !== aInput) {
+          aInput.value = item.aFinalCount;
+        }
+      } else {
+        item[field] = value;
+      }
+
+      recalculateScheduleTimes(day);
+      saveState();
+
+      if (shouldRerender) {
+        renderEditorTable();
+      } else {
+        syncAllTimeInputsInDom(day);
+      }
+    }
+
+    function renderProgressionControls(item, idx) {
+      if (item.type !== "event") return "";
+
+      let detailInputs = "";
+      if (item.progressionMode === "single_adv") {
+        detailInputs = `
+          <label class="inline-flex items-center gap-1 text-xs text-slate-700">
+            <span>決勝進出:</span>
+            <input
+              type="number"
+              min="1"
+              value="${escapeHtml(item.advancementCount)}"
+              oninput="handleItemFieldChange(${idx}, 'advancementCount', this.value, false)"
+              class="w-16 rounded border border-slate-300 px-1.5 py-1 text-xs"
+            >
+            <span>艇</span>
+          </label>
+        `;
+      } else if (item.progressionMode === "ab_final") {
+        detailInputs = `
+          <div class="inline-flex flex-wrap items-center gap-2 text-xs text-slate-700">
+            <label class="inline-flex items-center gap-1">
+              <span>A決勝:</span>
+              <input
+                id="aFinalInput_${idx}"
+                type="number"
+                min="0"
+                value="${escapeHtml(item.aFinalCount)}"
+                oninput="handleItemFieldChange(${idx}, 'aFinalCount', this.value, false)"
+                class="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs"
+              >
+            </label>
+            <label class="inline-flex items-center gap-1">
+              <span>B決勝:</span>
+              <input
+                id="bFinalInput_${idx}"
+                type="number"
+                min="0"
+                value="${escapeHtml(item.bFinalCount)}"
+                oninput="handleItemFieldChange(${idx}, 'bFinalCount', this.value, false)"
+                class="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs"
+              >
+            </label>
+          </div>
+        `;
+      } else if (item.progressionMode === "custom") {
+        detailInputs = `
+          <input
+            type="text"
+            value="${escapeHtml(item.customProgressionText)}"
+            placeholder="例: 上位8艇準決勝進出"
+            oninput="handleItemFieldChange(${idx}, 'customProgressionText', this.value, false)"
+            class="w-48 rounded border border-slate-300 px-2 py-1 text-xs"
+          >
+        `;
+      }
+
+      return `
+        <div class="flex flex-wrap items-center gap-2 mt-1.5">
+          <select
+            onchange="handleItemFieldChange(${idx}, 'progressionMode', this.value, true)"
+            class="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-700"
+          >
+            <option value="none" ${item.progressionMode === "none" ? "selected" : ""}>進行表示なし (none)</option>
+            <option value="single_adv" ${item.progressionMode === "single_adv" ? "selected" : ""}>予選→決勝 勝ち上がり</option>
+            <option value="ab_final" ${item.progressionMode === "ab_final" ? "selected" : ""}>AB決勝方式</option>
+            <option value="custom" ${item.progressionMode === "custom" ? "selected" : ""}>自由記述</option>
+          </select>
+          ${detailInputs}
+        </div>
+      `;
+    }
+
+    function renderEditorTable() {
+      const tbody = document.getElementById("scheduleTableBody");
+      const day = getActiveDay();
+      if (!tbody || !day) return;
+
+      if (day.items.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-8 text-center text-slate-500 text-sm space-y-3">
+              <div>この日の行はまだありません。最初の行を追加してください。</div>
+              <div>
+                <button
+                  type="button"
+                  onclick="addScheduleItem('event', 0)"
+                  class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  + 最初の行を追加
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = day.items.map((item, idx) => {
+        const rowBg =
+          item.type === "heading"
+            ? "bg-slate-100/90"
+            : item.type === "interval"
+            ? "bg-amber-50/40"
+            : item.type === "operation"
+            ? "bg-emerald-50/30"
+            : "bg-white";
+
+        const intervalMins = item.type === "interval" ? parseIntervalMinutesFromLabel(item.label) : 0;
+
+        const endCellHtml =
+          item.type === "heading"
+            ? `<span class="text-xs text-slate-400">-</span>`
+            : `
+              <div class="flex items-center gap-1">
+                <input
+                  id="endTimeInput_${idx}"
+                  type="text"
+                  value="${escapeHtml(item.endTime)}"
+                  onchange="handleEndTimeChange(${idx}, this.value)"
+                  class="w-24 rounded border ${item.manualEnd ? "border-amber-400 bg-amber-50" : "border-slate-300 bg-white"} px-2 py-1 text-xs font-mono"
+                >
+                ${item.manualEnd && item.type === "event" ? `
+                  <button
+                    type="button"
+                    onclick="resetManualEndTime(${idx})"
+                    title="発艇数・間隔からの自動計算に戻す"
+                    class="px-1.5 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-[10px] text-slate-700 cursor-pointer"
+                  >
+                    自動
+                  </button>
+                ` : ""}
+              </div>
+            `;
+
+        const countCellHtml =
+          item.type === "event"
+            ? `
+              <input
+                type="number"
+                min="0"
+                value="${escapeHtml(item.startCount)}"
+                oninput="handleItemFieldChange(${idx}, 'startCount', this.value, false)"
+                class="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
+              >
+            `
+            : `<span class="text-xs text-slate-400">-</span>`;
+
+        const intervalCellHtml =
+          item.type === "event"
+            ? `
+              <div class="space-y-1">
+                <input
+                  type="number"
+                  min="1"
+                  value="${escapeHtml(item.intervalSec)}"
+                  oninput="handleItemFieldChange(${idx}, 'intervalSec', this.value, false)"
+                  class="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
+                >
+                <input
+                  type="text"
+                  value="${escapeHtml(item.intervalNote)}"
+                  placeholder="補足 (例: 一部2:00)"
+                  oninput="handleItemFieldChange(${idx}, 'intervalNote', this.value, false)"
+                  class="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                >
+              </div>
+            `
+            : `<span class="text-xs text-slate-400">-</span>`;
+
+        return `
+          <tr class="${rowBg}">
+            <td class="py-2.5 px-3 text-center text-xs text-slate-500 font-semibold">${idx + 1}</td>
+            <td class="py-2.5 px-3">
+              <select
+                onchange="handleItemTypeChange(${idx}, this.value)"
+                class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="event" ${item.type === "event" ? "selected" : ""}>競技</option>
+                <option value="operation" ${item.type === "operation" ? "selected" : ""}>運営・式典</option>
+                <option value="interval" ${item.type === "interval" ? "selected" : ""}>Interval</option>
+                <option value="heading" ${item.type === "heading" ? "selected" : ""}>見出し</option>
+              </select>
+            </td>
+            <td class="py-2.5 px-3">
+              ${item.type === "heading" ? `
+                <span class="text-xs text-slate-400">-</span>
+              ` : idx === 0 ? `
+                <input
+                  id="startTimeInput_${idx}"
+                  type="text"
+                  value="${escapeHtml(item.startTime)}"
+                  onchange="handleStartTimeChange(${idx}, this.value)"
+                  class="w-24 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                >
+              ` : `
+                <input
+                  id="startTimeInput_${idx}"
+                  type="text"
+                  value="${escapeHtml(item.startTime)}"
+                  readonly
+                  tabindex="-1"
+                  class="w-24 rounded border border-slate-200 bg-slate-50 text-slate-600 px-2 py-1 text-xs font-mono"
+                >
+              `}
+            </td>
+            <td class="py-2.5 px-3">${endCellHtml}</td>
+            <td class="py-2.5 px-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <input
+                  id="labelInput_${idx}"
+                  type="text"
+                  value="${escapeHtml(item.label)}"
+                  oninput="handleItemFieldChange(${idx}, 'label', this.value, false)"
+                  class="flex-1 min-w-[180px] rounded border border-slate-300 bg-white px-2.5 py-1 text-xs sm:text-sm"
+                >
+                ${item.type === "interval" ? `
+                  <label class="inline-flex items-center gap-1 text-xs text-amber-900 bg-amber-100/80 px-2 py-1 rounded border border-amber-200">
+                    <span>時間:</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value="${intervalMins}"
+                      oninput="handleItemFieldChange(${idx}, 'intervalMinutes', this.value, false)"
+                      class="w-14 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-xs"
+                    >
+                    <span>分</span>
+                  </label>
+                ` : ""}
+              </div>
+              ${renderProgressionControls(item, idx)}
+            </td>
+            <td class="py-2.5 px-3">${countCellHtml}</td>
+            <td class="py-2.5 px-3">${intervalCellHtml}</td>
+            <td class="py-2.5 px-3 text-center">
+              <div class="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onclick="addScheduleItem('event', ${idx + 1})"
+                  title="この行の下に新規行を挿入"
+                  class="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold cursor-pointer"
+                >
+                  +挿入
+                </button>
+                <button
+                  type="button"
+                  onclick="moveScheduleItem(${idx}, -1)"
+                  title="上へ移動"
+                  class="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs cursor-pointer"
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  onclick="moveScheduleItem(${idx}, 1)"
+                  title="下へ移動"
+                  class="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs cursor-pointer"
+                >
+                  ▼
+                </button>
+                <button
+                  type="button"
+                  onclick="removeScheduleItem(${idx})"
+                  title="削除"
+                  class="px-1.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function cleanBaseEventLabel(label) {
+      return String(label || "")
+        .replace(/^(スラローム|ダウンリバー|ワイルドウォーター)?\s*(予選|準決勝|決勝|AB決勝)\s*[-ー一・:]?\s*/i, "")
+        .replace(/\s*(予選|準決勝|決勝|AB決勝)\s*$/i, "")
+        .trim() || String(label || "").trim();
+    }
+
+    function buildOrUpdateFinalsFlow(updateExistingOnly = false) {
+      const day = getActiveDay();
+      if (!day) return;
+
+      const breakMin = Math.max(0, parseInt(document.getElementById("finalsBreakMin")?.value, 10) || 30);
+      const gapMin = Math.max(0, parseInt(document.getElementById("finalsGapMin")?.value, 10) || 3);
+      const finalIntSec = Math.max(1, parseInt(document.getElementById("finalsIntervalSec")?.value, 10) || 60);
+      const includeGate = Boolean(document.getElementById("includeGateTeardown")?.checked);
+      const includeAward = Boolean(document.getElementById("includeAwardCeremony")?.checked);
+
+      const finalHeadingIdx = day.items.findIndex(
+        (it) => it.type === "heading" && /(決勝|AB決勝)/.test(it.label || "")
+      );
+
+      const qualifierScope = finalHeadingIdx >= 0 ? day.items.slice(0, finalHeadingIdx) : day.items;
+      const qualifiers = qualifierScope.filter((it) => it.type === "event" && !/フォアラン/.test(it.label || ""));
+
+      if (qualifiers.length === 0) {
+        setBanner("決勝を生成するための予選競技行が見つかりませんでした。");
+        return;
+      }
+
+      if (updateExistingOnly && finalHeadingIdx >= 0) {
+        let qIdx = 0;
+        for (let i = finalHeadingIdx + 1; i < day.items.length; i++) {
+          const item = day.items[i];
+          if (item.type === "event" && qIdx < qualifiers.length) {
+            const q = qualifiers[qIdx++];
+            let finalCount = Math.max(1, parseInt(q.startCount, 10) || 6);
+            if (q.progressionMode === "single_adv") {
+              finalCount = Math.max(1, parseInt(q.advancementCount, 10) || finalCount);
+            } else if (q.progressionMode === "ab_final") {
+              finalCount = Math.max(1, (parseInt(q.aFinalCount, 10) || 0) + (parseInt(q.bFinalCount, 10) || 0));
+            }
+            item.startCount = finalCount;
+            item.intervalSec = finalIntSec;
+            item.intervalNote = q.intervalNote || "";
+            item.progressionMode = "none";
+          }
+        }
+        recalculateScheduleTimes(day);
+        saveState();
+        renderEditorTable();
+        setBanner("既存の決勝行の発艇数・発艇間隔・時刻を最新の予選設定に合わせて更新しました。");
+        return;
+      }
+
+      const hasAbFinal = qualifiers.some((q) => q.progressionMode === "ab_final");
+      const generated = [];
+
+      generated.push(
+        normalizeScheduleItem({
+          type: "interval",
+          label: `Interval(${breakMin}分)`
+        })
+      );
+
+      generated.push(
+        normalizeScheduleItem({
+          type: "heading",
+          label: hasAbFinal ? "AB決勝" : "決勝"
+        })
+      );
+
+      qualifiers.forEach((q, idx) => {
+        if (idx > 0 && gapMin > 0) {
+          generated.push(
+            normalizeScheduleItem({
+              type: "interval",
+              label: `Interval(${gapMin}分)`
+            })
+          );
+        }
+
+        let finalCount = Math.max(1, parseInt(q.startCount, 10) || 6);
+        if (q.progressionMode === "single_adv") {
+          finalCount = Math.max(1, parseInt(q.advancementCount, 10) || finalCount);
+        } else if (q.progressionMode === "ab_final") {
+          finalCount = Math.max(1, (parseInt(q.aFinalCount, 10) || 0) + (parseInt(q.bFinalCount, 10) || 0));
+        }
+
+        generated.push(
+          normalizeScheduleItem({
+            type: "event",
+            label: cleanBaseEventLabel(q.label),
+            startCount: finalCount,
+            intervalSec: finalIntSec,
+            intervalNote: q.intervalNote || "",
+            progressionMode: "none"
+          })
+        );
+      });
+
+      if (includeGate) {
+        generated.push(
+          normalizeScheduleItem({
+            type: "interval",
+            label: "Interval (ゲート撤去・40分)"
+          })
+        );
+      }
+
+      if (includeAward) {
+        generated.push(
+          normalizeScheduleItem({
+            type: "operation",
+            manualEnd: true,
+            label: "表彰式・閉会式"
+          })
+        );
+      }
+
+      day.items.push(...generated);
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+      setBanner("予選設定をもとに決勝見出し・決勝各競技・表彰式を一括生成しました。");
+    }
+
+    function renderPreviewLabelCell(item) {
+      const baseLabel = escapeHtml(item.label || "");
+      if (item.type !== "event" || item.progressionMode === "none") {
+        return baseLabel;
+      }
+
+      let subText = "";
+      if (item.progressionMode === "single_adv") {
+        subText = `決勝進出:${item.advancementCount || 0}`;
+      } else if (item.progressionMode === "ab_final") {
+        subText = `A決勝進出:${item.aFinalCount || 0} / B決勝進出:${item.bFinalCount || 0}`;
+      } else if (item.progressionMode === "custom" && item.customProgressionText) {
+        subText = item.customProgressionText;
+      }
+
+      if (!subText) return baseLabel;
+      return `${baseLabel} <span class="text-xs text-slate-600 ml-2">${escapeHtml(subText)}</span>`;
+    }
+
+    function renderA4Preview() {
+      const container = document.getElementById("a4SheetContainer");
+      const day = getActiveDay();
+      if (!container || !day) return;
+
+      const rowsHtml = day.items.map((item) => {
+        if (item.type === "heading") {
+          return `
+            <tr class="bg-slate-200/80">
+              <td class="border border-slate-500 px-2 py-1.5 text-center font-mono text-xs"></td>
+              <td class="border border-slate-500 px-2 py-1.5 text-center font-mono text-xs"></td>
+              <td class="border border-slate-500 px-2.5 py-1.5 text-xs">${escapeHtml(item.label)}</td>
+              <td class="border border-slate-500 px-2 py-1.5 text-center text-xs"></td>
+              <td class="border border-slate-500 px-2 py-1.5 text-center text-xs"></td>
+            </tr>
+          `;
+        }
+
+        if (item.type === "interval") {
+          return `
+            <tr class="bg-slate-50 text-slate-600">
+              <td class="border border-slate-500 px-2 py-1 text-center font-mono text-xs"></td>
+              <td class="border border-slate-500 px-2 py-1 text-center font-mono text-xs"></td>
+              <td class="border border-slate-500 px-2.5 py-1 text-xs italic">${escapeHtml(item.label)}</td>
+              <td class="border border-slate-500 px-2 py-1 text-center text-xs"></td>
+              <td class="border border-slate-500 px-2 py-1 text-center text-xs"></td>
+            </tr>
+          `;
+        }
+
+        const isEvent = item.type === "event";
+        return `
+          <tr>
+            <td class="border border-slate-500 px-2 py-1.5 text-center font-mono text-xs whitespace-nowrap">${escapeHtml(item.startTime)}</td>
+            <td class="border border-slate-500 px-2 py-1.5 text-center font-mono text-xs whitespace-nowrap">${escapeHtml(item.endTime)}</td>
+            <td class="border border-slate-500 px-2.5 py-1.5 text-xs">${renderPreviewLabelCell(item)}</td>
+            <td class="border border-slate-500 px-2 py-1.5 text-center text-xs">${isEvent && item.startCount !== "" ? escapeHtml(item.startCount) : ""}</td>
+            <td class="border border-slate-500 px-2 py-1.5 text-center text-xs whitespace-nowrap">${isEvent ? escapeHtml(formatIntervalDisplay(item.intervalSec, item.intervalNote)) : ""}</td>
+          </tr>
+        `;
+      }).join("");
+
+      container.innerHTML = `
+        <div class="space-y-3">
+          <div class="border-b-2 border-slate-800 pb-2">
+            <div class="text-sm font-bold text-slate-700">大会スケジュール - ${escapeHtml(day.dateLabel || "")}</div>
+            <div class="text-lg font-bold text-slate-900 mt-0.5">${escapeHtml(appState.eventTitle || "")}</div>
+            ${appState.eventSubtitle ? `<div class="text-xs font-semibold text-slate-700 mt-0.5">${escapeHtml(appState.eventSubtitle)}</div>` : ""}
+          </div>
+
+          <table class="w-full border-collapse border border-slate-500 text-xs">
+            <thead>
+              <tr class="bg-slate-100">
+                <th class="border border-slate-500 px-2 py-1.5 w-24 text-center">開始時刻</th>
+                <th class="border border-slate-500 px-2 py-1.5 w-24 text-center">終了時刻</th>
+                <th class="border border-slate-500 px-2.5 py-1.5 text-left">種目・内容</th>
+                <th class="border border-slate-500 px-2 py-1.5 w-16 text-center">発艇数</th>
+                <th class="border border-slate-500 px-2 py-1.5 w-28 text-center">発艇間隔</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function openPreviewModal(orientation = "portrait") {
+      const modal = document.getElementById("a4PreviewModal");
+      if (!modal) return;
+      setOrientation(orientation);
+      renderA4Preview();
+      modal.classList.remove("hidden");
+    }
+
+    function closePreviewModal() {
+      const modal = document.getElementById("a4PreviewModal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function handleBackdropClick(event) {
+      if (event.target && event.target.id === "a4PreviewModal") {
+        closePreviewModal();
+      }
+    }
+
+    function setOrientation(orientation) {
+      previewOrientation = orientation === "landscape" ? "landscape" : "portrait";
+      const sheet = document.getElementById("a4SheetContainer");
+      const btnP = document.getElementById("btnPortrait");
+      const btnL = document.getElementById("btnLandscape");
+
+      if (sheet) {
+        sheet.classList.toggle("a4-portrait", previewOrientation === "portrait");
+        sheet.classList.toggle("a4-landscape", previewOrientation === "landscape");
+      }
+      if (btnP && btnL) {
+        if (previewOrientation === "portrait") {
+          btnP.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white cursor-pointer";
+          btnL.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+        } else {
+          btnL.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white cursor-pointer";
+          btnP.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+        }
+      }
+    }
+
+    function triggerDirectPrint() {
+      openPreviewModal(previewOrientation);
+      setTimeout(() => {
+        window.print();
+      }, 150);
+    }
+
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          out.push(cur);
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function handleStartlistCsvImport(event) {
+      const file = event.target?.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const text = String(e.target?.result || "").replace(/^\uFEFF/, "");
+          const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+          if (lines.length < 2) {
+            setBanner("CSVに有効なデータ行が見つかりませんでした。");
+            return;
+          }
+
+          const countsByClass = {};
+          if (text.includes("### ROWS")) {
+            let inRows = false;
+            lines.forEach((line) => {
+              if (line.startsWith("### ROWS")) {
+                inRows = true;
+                return;
+              }
+              if (line.startsWith("### ")) {
+                inRows = false;
+                return;
+              }
+              if (!inRows) return;
+              const cols = parseCsvLine(line);
+              if (cols[0] === "day" && cols[2] === "className") return;
+              const cls = (cols[2] || "").trim();
+              if (cls) countsByClass[cls] = (countsByClass[cls] || 0) + 1;
+            });
+          } else {
+            const headers = parseCsvLine(lines[0]);
+            const classColIdx = headers.findIndex((h) => /種目|クラス|class/i.test(h));
+            const targetIdx = classColIdx >= 0 ? classColIdx : 2;
+            for (let i = 1; i < lines.length; i++) {
+              const cols = parseCsvLine(lines[i]);
+              const cls = (cols[targetIdx] || "").trim();
+              if (cls) countsByClass[cls] = (countsByClass[cls] || 0) + 1;
+            }
+          }
+
+          appState.importedCountsByClass = countsByClass;
+          saveState();
+          const summary = Object.entries(countsByClass)
+            .map(([k, v]) => `${k}:${v}艇`)
+            .join(" / ");
+          setBanner(`CSVから発艇数を読み込みました（${summary || "0件"}）。「読込済みの予選発艇数を既存行に反映」で適用できます。`);
+        } catch (err) {
+          console.error(err);
+          setBanner("CSVの読み込み中にエラーが発生しました。");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function applyImportedCountsToActiveDay() {
+      const day = getActiveDay();
+      const map = appState.importedCountsByClass || {};
+      if (!day || Object.keys(map).length === 0) {
+        setBanner("反映できる読込済み発艇数データがありません。先にCSVを読み込んでください。");
+        return;
+      }
+
+      let updated = 0;
+      day.items.forEach((item) => {
+        if (item.type !== "event") return;
+        const clean = cleanBaseEventLabel(item.label);
+        const matchedKey = Object.keys(map).find(
+          (k) => k === item.label || cleanBaseEventLabel(k) === clean
+        );
+        if (matchedKey) {
+          item.startCount = map[matchedKey];
+          if (item.progressionMode === "ab_final") {
+            syncAbFinalCounts(item, "total");
+          }
+          updated++;
+        }
+      });
+
+      recalculateScheduleTimes(day);
+      saveState();
+      renderEditorTable();
+      setBanner(`${updated} 件の競技行に最新の発艇数を反映し、時刻を再計算しました。`);
+    }
+
+    function exportScheduleCsv() {
+      const headers = [
+        "dayKey",
+        "tabLabel",
+        "dateLabel",
+        "type",
+        "startTime",
+        "endTime",
+        "manualStart",
+        "manualEnd",
+        "label",
+        "startCount",
+        "intervalSec",
+        "intervalNote",
+        "progressionMode",
+        "advancementCount",
+        "aFinalCount",
+        "bFinalCount",
+        "customProgressionText",
+        "progressionSummary"
+      ];
+
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const rows = ["\uFEFF" + headers.join(",")];
+
+      Object.entries(appState.days).forEach(([dayKey, day]) => {
+        (day.items || []).forEach((item) => {
+          let summary = "";
+          if (item.progressionMode === "single_adv") {
+            summary = `決勝進出:${item.advancementCount}`;
+          } else if (item.progressionMode === "ab_final") {
+            summary = `A決勝:${item.aFinalCount}/B決勝:${item.bFinalCount}`;
+          } else if (item.progressionMode === "custom") {
+            summary = item.customProgressionText || "";
+          }
+
+          rows.push(
+            [
+              dayKey,
+              day.tabLabel || "",
+              day.dateLabel || "",
+              item.type,
+              item.startTime,
+              item.endTime,
+              item.manualStart ? "1" : "0",
+              item.manualEnd ? "1" : "0",
+              item.label,
+              item.startCount,
+              item.intervalSec,
+              item.intervalNote,
+              item.progressionMode,
+              item.advancementCount,
+              item.aFinalCount,
+              item.bFinalCount,
+              item.customProgressionText,
+              summary
+            ]
+              .map(esc)
+              .join(",")
+          );
+        });
+      });
+
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "tournament_schedule_save.csv";
+      link.click();
+    }
+
+    function handleScheduleCsvImport(event) {
+      const file = event.target?.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const text = String(e.target?.result || "").replace(/^\uFEFF/, "");
+          const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+          if (lines.length < 2) {
+            setBanner("スケジュールCSVにデータ行がありません。");
+            return;
+          }
+
+          const newDays = {};
+          let firstKey = null;
+
+          for (let i = 1; i < lines.length; i++) {
+            const c = parseCsvLine(lines[i]);
+            if (c.length < 9) continue;
+            const dKey = c[0] || "day_1";
+            if (!firstKey) firstKey = dKey;
+            if (!newDays[dKey]) {
+              newDays[dKey] = {
+                tabLabel: c[1] || "1日目",
+                dateLabel: c[2] || "",
+                items: []
+              };
+            }
+            newDays[dKey].items.push(
+              normalizeScheduleItem({
+                type: c[3],
+                startTime: c[4],
+                endTime: c[5],
+                manualStart: c[6] === "1",
+                manualEnd: c[7] === "1",
+                label: c[8],
+                startCount: c[9],
+                intervalSec: c[10],
+                intervalNote: c[11],
+                progressionMode: c[12],
+                advancementCount: c[13],
+                aFinalCount: c[14],
+                bFinalCount: c[15],
+                customProgressionText: c[16]
+              })
+            );
+          }
+
+          if (firstKey) {
+            appState.days = newDays;
+            appState.activeDayKey = firstKey;
+            Object.values(appState.days).forEach(recalculateScheduleTimes);
+            saveState();
+            renderAll();
+            setBanner("スケジュールCSVを読み込み、設定と時刻を復元しました。");
+          }
+        } catch (err) {
+          console.error(err);
+          setBanner("スケジュールCSVの読み込みに失敗しました。");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    function importFromStartlistBridge(silentOnMissing = false) {
+      try {
+        const raw = localStorage.getItem(BRIDGE_STORAGE_KEY);
+        if (!raw) {
+          if (!silentOnMissing) {
+            setBanner("スタートリスト連携データが見つかりませんでした。");
+          }
+          return false;
+        }
+        const payload = JSON.parse(raw);
+        if (!payload || !payload.days || Object.keys(payload.days).length === 0) {
+          return false;
+        }
+
+        if (payload.meta) {
+          if (payload.meta.title) appState.eventTitle = payload.meta.title;
+          const subs = [payload.meta.subtitle, payload.meta.subtitle2].filter(Boolean);
+          if (subs.length > 0) appState.eventSubtitle = subs.join(" / ");
+        }
+
+        const newDays = {};
+        const importedCounts = Object.assign({}, appState.importedCountsByClass || {});
+        let firstKey = null;
+
+        Object.entries(payload.days).forEach(([dayKey, dInfo], idx) => {
+          const internalKey = `day_${idx + 1}`;
+          if (!firstKey) firstKey = internalKey;
+
+          const items = [];
+          const firstEventSec = parseTimeToSeconds(dInfo.startTime || "09:00:00") ?? 9 * 3600;
+          const meetingStartSec = ((firstEventSec - 1800) % 86400 + 86400) % 86400;
+
+          items.push(
+            normalizeScheduleItem({
+              type: "operation",
+              startTime: formatSecondsToTime(meetingStartSec),
+              endTime: formatSecondsToTime(firstEventSec),
+              manualStart: true,
+              manualEnd: true,
+              label: "競技役員打合せ"
+            })
+          );
+
+          if (dInfo.sessionTitle) {
+            items.push(
+              normalizeScheduleItem({
+                type: "heading",
+                startTime: formatSecondsToTime(firstEventSec),
+                label: dInfo.sessionTitle
+              })
+            );
+          }
+
+          const gapMin = Math.round((parseInt(dInfo.gapSec, 10) || 0) / 60);
+          (dInfo.events || []).forEach((ev, evIdx) => {
+            if (evIdx > 0 && gapMin > 0) {
+              items.push(
+                normalizeScheduleItem({
+                  type: "interval",
+                  label: `Interval(${gapMin}分)`
+                })
+              );
+            }
+
+            if (ev.className) {
+              importedCounts[ev.className] = ev.count;
+            }
+
+            const evStart = ev.startTime || formatSecondsToTime(firstEventSec);
+            const evEnd = ev.endTime || evStart;
+            const evIntSec = ev.intervalSec || dInfo.intervalSec || 60;
+            const countNum = Math.max(0, parseInt(ev.count, 10) || 0);
+
+            // 発艇数と発艇間隔からの標準計算終了時刻と異なる場合のみ手動終了扱いにする
+            const startSecForCalc = parseTimeToSeconds(evStart) ?? firstEventSec;
+            const expectedDurationSec = countNum > 1 ? (countNum - 1) * evIntSec : 0;
+            const expectedEndSec = startSecForCalc + expectedDurationSec;
+            const parsedEvEndSec = parseTimeToSeconds(evEnd);
+            const isManualEnd = parsedEvEndSec !== null && parsedEvEndSec !== expectedEndSec;
+
+            items.push(
+              normalizeScheduleItem({
+                type: "event",
+                startTime: evStart,
+                endTime: evEnd,
+                manualStart: false,
+                manualEnd: isManualEnd,
+                label: ev.className || "競技",
+                startCount: countNum,
+                intervalSec: evIntSec
+              })
+            );
+          });
+
+          const dayObj = {
+            tabLabel: dayKey,
+            dateLabel: dInfo.dateStr ? `${dInfo.dateStr}（${dayKey}）` : dayKey,
+            items
+          };
+          recalculateScheduleTimes(dayObj);
+          newDays[internalKey] = dayObj;
+        });
+
+        if (firstKey) {
+          appState.days = newDays;
+          appState.activeDayKey = firstKey;
+          appState.importedCountsByClass = importedCounts;
+          localStorage.removeItem(BRIDGE_STORAGE_KEY);
+          saveState();
+          renderAll();
+          setBanner("スタートリスト作成ツールから最新データを取り込みました。");
+          return true;
+        }
+        return false;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    }
+
+    function resetDemoData() {
+      appState = createDefaultState();
+      recalculateScheduleTimes(getActiveDay());
+      saveState();
+      renderAll();
+      setBanner("初期サンプルデータに戻しました。");
+    }
+
+    function renderAll() {
+      const day = getActiveDay();
+      if (!day) return;
+
+      const titleEl = document.getElementById("metaEventTitle");
+      const subEl = document.getElementById("metaEventSubtitle");
+      const dateEl = document.getElementById("metaDayDateLabel");
+
+      if (titleEl) titleEl.value = appState.eventTitle || "";
+      if (subEl) subEl.value = appState.eventSubtitle || "";
+      if (dateEl) dateEl.value = day.dateLabel || "";
+
+      renderDayTabs();
+      renderEditorTable();
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closePreviewModal();
+      }
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === BRIDGE_STORAGE_KEY && e.newValue) {
+        importFromStartlistBridge(true);
+      }
+    });
+
+    window.addEventListener("focus", () => {
+      importFromStartlistBridge(true);
+    });
+
+    window.onload = function () {
+      appState = loadState();
+      Object.values(appState.days).forEach(recalculateScheduleTimes);
+      renderAll();
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("from") === "startlist") {
+        importFromStartlistBridge(false);
+      } else {
+        importFromStartlistBridge(true);
+      }
+    };
+  </script>
+</body>
+</html>

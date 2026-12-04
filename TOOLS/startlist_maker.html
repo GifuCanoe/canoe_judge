@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>大会スタートリスト作成ツール</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background: #f9f9f9; color: #333; }
+        h1, h2, h3 { color: #2c3e50; }
+        .card { background: #fff; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        label { font-weight: bold; }
+        select, input[type="text"], input[type="number"], input[type="url"], input[type="time"], input[type="file"] { padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+        button { background: #3498db; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        button:hover { background: #2980b9; }
+        button:disabled { background: #95a5a6; cursor: not-allowed; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; background: #fff; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 13px; }
+        th { background: #f2f2f2; }
+        .flex-row { display: flex; gap: 15px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+        .mapping-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .mapping-row input[type="checkbox"] { width: 20px; height: 20px; cursor: pointer; }
+        .mapping-row label { width: 160px; }
+        .day-section { margin-top: 30px; border-top: 2px solid #3498db; padding-top: 15px; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .table-responsive { max-height: 400px; overflow-y: auto; }
+        .status-msg { margin-top: 10px; font-weight: bold; padding: 8px; border-radius: 4px; display: none; }
+        .status-loading { background: #f39c12; color: white; display: block; }
+        .status-success { background: #27ae60; color: white; display: block; }
+        .status-error { background: #e74c3c; color: white; display: block; }
+        .time-panel { background: #f4ecf7; border: 1px solid #d7bde2; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
+        .bib-panel { background: #eef9ff; border: 1px solid #b3e1ff; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
+        .output-panel { background: #fef9e7; border: 1px solid #f9e79f; padding: 15px; border-radius: 6px; margin-top: 20px; }
+        .output-item { padding: 10px 0; border-bottom: 1px dashed #e5d79b; }
+        .output-item:last-child { border-bottom: none; padding-bottom: 0; }
+        .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 2px solid #3498db; padding-bottom: 8px; margin-bottom: 10px; }
+        .inline-move-box { background: #fffbe6; border: 1px solid #ffe58f; padding: 6px 10px; border-radius: 4px; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+        .time-input-group { display: flex; align-items: center; gap: 5px; }
+        .help-text { font-size: 12px; color: #666; margin-top: 4px; }
+        .save-toolbar { background: #e8f8f5; border: 1px solid #a2d9ce; padding: 15px; border-radius: 6px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .two-run-only { display: none; }
+    </style>
+</head>
+<body>
+
+    <h1>大会スタートリスト作成ツール</h1>
+
+    <!-- Step 1: 申込データの読み込み ＆ 作業セーブデータ読み込み -->
+    <div class="card">
+        <h2>1. 申込データの読み込み</h2>
+        <p style="font-size: 13px; color: #555; margin-bottom: 15px;">
+            新規で始める場合はスプレッドシートのURLを入力してください。<br>
+            <strong>前回の作業を引き継ぐ場合</strong>は、下部に前回の「作業途中CSV（セーブデータ）」を選択してボタンを押してください。
+        </p>
+
+        <div class="flex-row">
+            <label style="width: 180px;">申込スプレッドシートURL:</label>
+            <input type="url" id="targetSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/..." style="width: 380px;">
+        </div>
+
+        <div class="flex-row" style="margin-top: 12px;">
+            <label style="width: 180px;">作業途中CSV (任意):</label>
+            <div>
+                <input type="file" id="importSaveFile" accept=".csv" style="width: 370px;">
+                <div class="help-text">※続きから作業する場合のみ、出力済みの <code>start_list_save.csv</code> を選択してください。</div>
+            </div>
+        </div>
+
+        <br>
+        <button id="loadButton" onclick="loadDataFromTarget()" style="background: #27ae60; font-size: 15px; padding: 10px 20px;">データを取得してスタートする</button>
+        <div id="statusMessage" class="status-msg"></div>
+    </div>
+
+    <!-- Step 2: 項目マッピング -->
+    <div class="card" id="mappingCard" style="display:none;">
+        <h2>2. 項目マッピング（使用するデータの選択）</h2>
+        <p>今大会で集計・表示に<strong>使用する項目にチェックを入れ</strong>、対応するスプレッドシートの列を選択してください。</p>
+        
+        <div class="mapping-row"><input type="checkbox" id="useName" onchange="toggleMapping('Name')"><label for="useName">氏名:</label><select id="mapName" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useKana" onchange="toggleMapping('Kana')"><label for="useKana">フリガナ:</label><select id="mapKana" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="usePref" onchange="toggleMapping('Pref')"><label for="usePref">所属都道府県:</label><select id="mapPref" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useClub" onchange="toggleMapping('Club')"><label for="useClub">所属団体・チーム:</label><select id="mapClub" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useSubCat" onchange="toggleMapping('SubCat')"><label for="useSubCat">サブカテゴリー:</label><select id="mapSubCat" disabled></select></div>
+
+        <div class="mapping-row"><input type="checkbox" id="useCat1" onchange="toggleMapping('Cat1')"><label for="useCat1">カテゴリー-1:</label><select id="mapCat1" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useCat2" onchange="toggleMapping('Cat2')"><label for="useCat2">カテゴリー-2:</label><select id="mapCat2" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useCat3" onchange="toggleMapping('Cat3')"><label for="useCat3">カテゴリー-3:</label><select id="mapCat3" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useCat4" onchange="toggleMapping('Cat4')"><label for="useCat4">カテゴリー-4:</label><select id="mapCat4" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useCat5" onchange="toggleMapping('Cat5')"><label for="useCat5">カテゴリー-5:</label><select id="mapCat5" disabled></select></div>
+
+        <div class="mapping-row"><input type="checkbox" id="useOther1" onchange="toggleMapping('Other1')"><label for="useOther1">その他項目-1:</label><select id="mapOther1" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useOther2" onchange="toggleMapping('Other2')"><label for="useOther2">その他項目-2:</label><select id="mapOther2" disabled></select></div>
+        <div class="mapping-row"><input type="checkbox" id="useOther3" onchange="toggleMapping('Other3')"><label for="useOther3">その他項目-3:</label><select id="mapOther3" disabled></select></div>
+
+        <br>
+        <button onclick="showParticipantList()" style="background: #27ae60;">参加者一覧を確認する</button>
+    </div>
+
+    <!-- Step 3: 参加者一覧の確認フェーズ -->
+    <div class="card" id="participantsCard" style="display:none;">
+        <h2>3. 参加者一覧（申込内容の確認）</h2>
+        <div class="table-responsive" id="participantsTableContainer"></div>
+        <br>
+        <button onclick="goToOrderAdjustment()" style="background: #e67e22;">競技順・開催日の割り振りに進む</button>
+    </div>
+
+    <!-- Step 4: 競技順の並べ替え -->
+    <div class="card" id="scheduleCard" style="display:none;">
+        <h2>4. 競技順の調整と開催日の割り当て</h2>
+        <p>各種目の<strong>「開催日」</strong>を選択し、競技順を並べ替えてください。</p>
+        <div id="classOrderContainer"></div>
+        <br>
+        <button onclick="generateFinalStartList()" style="background: #8e44ad;">スタートリストを作成する</button>
+    </div>
+
+    <!-- Step 5: スタートリスト表示・時刻計算・Bib割り当て・出力 -->
+    <div class="card" id="resultCard" style="display:none;">
+        <h2>5. スタートリスト（発艇時刻・Bib設定・発艇順調整）</h2>
+
+        <!-- 作業途中CSV書き出しツールバー -->
+        <div class="save-toolbar">
+            <div>
+                <h4 style="margin: 0 0 4px 0; color: #16a085;">作業途中CSVの保存（引き継ぎ・再編集用）</h4>
+                <span style="font-size: 12px; color: #555;">URL・大会名・マッピング・並び順・時刻・Bibを保存します（<code>start_list_save.csv</code>）。</span>
+            </div>
+            <button onclick="exportSaveData()" style="background: #16a085;">作業途中CSVを保存</button>
+        </div>
+
+        <!-- 開催日ごとの発艇時刻・見出し・出走方式設定パネル -->
+        <div class="time-panel">
+            <h3>大会見出し・日別の出走方式・発艇時刻の設定</h3>
+            <p style="font-size: 13px; color: #555;">大会名や併記大会名、開催日ごとの見出しや出走方式、発艇間隔・空き時間を設定して自動計算できます。</p>
+
+            <div class="flex-row">
+                <label style="width: 180px;">大会名（メイン）:</label>
+                <input type="text" id="tournamentTitle" placeholder="例:　第56回中部カヌースラローム・ワイルドウォーター選手権大会" style="width: 440px;" onchange="saveEventMeta()">
+            </div>
+            <div class="flex-row">
+                <label style="width: 180px;">サブタイトル1:</label>
+                <input type="text" id="tournamentSubtitle" placeholder="例:　兼 令和8年度JCFランキングポイント対象大会" style="width: 440px;" onchange="saveEventMeta()">
+            </div>
+            <div class="flex-row">
+                <label style="width: 180px;">サブタイトル2:</label>
+                <input type="text" id="tournamentSubtitle2" placeholder="例: 兼 第7回全国ジュニアカヌースラローム揖斐川大会" style="width: 440px;" onchange="saveEventMeta()">
+            </div>
+            <hr style="border: none; border-top: 1px solid #d7bde2; margin: 12px 0;">
+
+            <div class="flex-row">
+                <label style="width: 180px;">対象の開催日:</label>
+                <select id="targetDaySelect" style="width: 150px;" onchange="updateDaySettingsUI()">
+                    <option value="1日目">1日目</option>
+                    <option value="2日目">2日目</option>
+                    <option value="3日目">3日目</option>
+                </select>
+                <input type="text" id="dayDateLabel" value="2026/10/10" placeholder="日付 (例: 2026/10/10)" style="width: 120px;" onchange="saveCurrentDaySettings()">
+                <label style="margin-left: 10px;">出走方式:</label>
+                <select id="dayRunMode" style="width: 210px;" onchange="saveCurrentDaySettings(); toggleTwoRunUI(); renderFinalList();">
+                    <option value="single">予選・決勝方式（1列）</option>
+                    <option value="double">２漕１採方式（２列）</option>
+                </select>
+            </div>
+            <div class="flex-row">
+                <label style="width: 180px;">この日の競技見出し:</label>
+                <input type="text" id="daySessionTitle" placeholder="例: ダウンリバー競技決勝 / カヌースラローム予選" style="width: 440px;" onchange="saveCurrentDaySettings()">
+            </div>
+            <div class="flex-row">
+                <label style="width: 180px;">最初の開始時刻（1本目/1漕目）:</label>
+                <input type="time" id="dayStartTime" value="13:00" step="1" style="width: 130px;" onchange="saveCurrentDaySettings()">
+            </div>
+            <div class="flex-row two-run-only" id="secondRunRow">
+                <label style="width: 180px;">2漕目の開始時刻:</label>
+                <input type="time" id="daySecondStartTime" value="13:45" step="1" style="width: 130px;" onchange="saveCurrentDaySettings()">
+                <span class="help-text">※1漕目と同じ並び順・間隔で2漕目の時刻を自動計算します。</span>
+            </div>
+            <div class="flex-row">
+                <label style="width: 180px;">発艇間隔:</label>
+                <div class="time-input-group">
+                    <input type="number" id="dayIntervalMin" value="1" min="0" style="width: 60px;" onchange="saveCurrentDaySettings()"> 分
+                    <input type="number" id="dayIntervalSec" value="0" min="0" max="59" style="width: 60px;" onchange="saveCurrentDaySettings()"> 秒
+                </div>
+            </div>
+            <div class="flex-row">
+                <label style="width: 180px;">カテゴリー間空き時間:</label>
+                <div class="time-input-group">
+                    <input type="number" id="dayCategoryGapMin" value="2" min="0" style="width: 60px;" onchange="saveCurrentDaySettings()"> 分
+                    <input type="number" id="dayCategoryGapSec" value="0" min="0" max="59" style="width: 60px;" onchange="saveCurrentDaySettings()"> 秒
+                </div>
+            </div>
+            <button onclick="autoCalculateTimesForSelectedDay()" style="background: #8e44ad; margin-top: 5px;">選択した日の発艇時刻を自動計算する</button>
+        </div>
+
+        <!-- Bib No 自動割り当てパネル -->
+        <div class="bib-panel">
+            <h3>Bib No（ゼッケン番号）の一括自動割り当て</h3>
+            <div class="flex-row">
+                <label style="width: 150px;">開始Bib No:</label>
+                <input type="number" id="startBibNo" value="1" style="width: 100px;">
+            </div>
+            <div class="flex-row">
+                <label style="width: 150px;">欠番（カンマ区切り）:</label>
+                <input type="text" id="missingBibs" placeholder="例: 4, 9, 13, 42" style="width: 300px;">
+            </div>
+            <button onclick="autoAssignBibs()" style="background: #27ae60; margin-top: 5px;">Bib No を自動割り当てする</button>
+        </div>
+
+        <div id="finalListContainer"></div>
+
+        <!-- 出力・チェック用プレビューパネル -->
+        <div class="output-panel">
+            <h3>スタートリストのチェック・CSV出力</h3>
+
+            <div class="output-item">
+                <div class="flex-row" style="margin-bottom: 4px;">
+                    <label style="width: 220px; white-space: nowrap;">チェック・修正用プレビュー:</label>
+                    <button onclick="openPrintPreview()" style="background: #2c3e50;">スタートリストのプレビューを開く</button>
+                </div>
+                <div class="help-text" style="margin-left: 235px;">※全体の見出し・並び順・発艇時刻・Bibを一覧で確認できます（印刷やPDF保存も可能）。修正が必要な場合はこの画面に戻って調整してください。</div>
+            </div>
+
+            <div class="output-item">
+                <div class="flex-row" style="margin-bottom: 4px;">
+                    <label style="width: 220px; white-space: nowrap;">受付用リストプレビュー:</label>
+                    <button onclick="openReceptionPreview()" style="background: #0e7490;">受付用リストを開く（あいうえお順）</button>
+                </div>
+                <div class="help-text" style="margin-left: 235px;">※選手名をあいうえお順に並べ、名前の横にBib Noと開催日別の参加種目列を並べて表示します（印刷やPDF保存も可能）。</div>
+            </div>
+
+            <div class="output-item">
+                <div class="flex-row" style="margin-bottom: 4px;">
+                    <label style="width: 220px; white-space: nowrap;">大会用CSV出力:</label>
+                    <button onclick="exportFinalCSV()" style="background: #27ae60;">大会用CSVを出力</button>
+                </div>
+                <div class="help-text" style="margin-left: 235px;">※全開催日・全競技をまとめた大会運営・本番編集用のCSVファイル（<code>start_list_final.csv</code>）を出力します。</div>
+            </div>
+
+            <div class="output-item">
+                <div class="flex-row" style="margin-bottom: 4px;">
+                    <label style="width: 220px; white-space: nowrap;">作業途中CSV（セーブ）:</label>
+                    <button onclick="exportSaveData()" style="background: #16a085;">作業途中CSVを保存</button>
+                </div>
+                <div class="help-text" style="margin-left: 235px;">※次回再開や他担当者への引き継ぎ用に、設定・並び順・時刻・Bibを保存します（<code>start_list_save.csv</code>）。</div>
+            </div>
+
+            <div class="output-item">
+                <div class="flex-row" style="margin-bottom: 4px;">
+                    <label style="width: 220px; white-space: nowrap;">スケジュール作成ツール連携:</label>
+                    <button onclick="sendToScheduleMaker()" style="background: #2563eb;">スケジュール作成画面へ送る</button>
+                </div>
+                <div class="help-text" style="margin-left: 235px;">※開催日ごとの大会名・種目順・発艇数・発艇間隔・開始時刻を自動保存し、スケジュール作成画面（<code>schedule_maker.html</code>）を開きます。</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const COMMON_GAS_URL = "https://script.google.com/macros/s/AKfycbx8uCUIuzBy9gQ-yiw3thCMSdTLg6EcnEvGse0AEqFj8zwkWhYJCMSOm2wWv8rHXwatEw/exec";
+
+        let rawData = { headers: [], rows: [] };
+        let classDataList = [];
+        let playerBibMap = {};
+        let playerTimeMap = {}; // 予選・決勝方式 または 1漕目
+        let playerTime2Map = {}; // ２漕１採方式の2漕目
+        let importedSaveData = null;
+
+        let eventMeta = {
+            title: "",
+            subtitle: "",
+            subtitle2: ""
+        };
+
+        function getRelativeDateStr(offsetDays) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}/${mm}/${dd}`;
+        }
+
+        let daySettings = {
+            "1日目": { dateStr: getRelativeDateStr(0), sessionTitle: "ダウンリバー競技決勝", runMode: "single", startTime: "09:00", secondStartTime: "11:00", intMin: 1, intSec: 0, gapMin: 2, gapSec: 0 },
+            "2日目": { dateStr: getRelativeDateStr(1), sessionTitle: "カヌースラローム予選", runMode: "single", startTime: "09:00", secondStartTime: "11:00", intMin: 1, intSec: 0, gapMin: 2, gapSec: 0 },
+            "3日目": { dateStr: getRelativeDateStr(2), sessionTitle: "カヌースラローム決勝", runMode: "single", startTime: "09:00", secondStartTime: "11:00", intMin: 1, intSec: 0, gapMin: 2, gapSec: 0 }
+        };
+
+        function cleanText(val) {
+            if (!val) return '';
+            let str = String(val).trim();
+            str = str.replace(/[\(（].*?[\)）]/g, '');
+            return str.trim();
+        }
+
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.textContent = message;
+            statusEl.className = 'status-msg';
+            if (type === 'loading') statusEl.classList.add('status-loading');
+            else if (type === 'success') statusEl.classList.add('status-success');
+            else if (type === 'error') statusEl.classList.add('status-error');
+        }
+
+        function saveEventMeta() {
+            eventMeta.title = document.getElementById('tournamentTitle').value;
+            eventMeta.subtitle = document.getElementById('tournamentSubtitle').value;
+            eventMeta.subtitle2 = document.getElementById('tournamentSubtitle2').value;
+        }
+
+        function applyEventMetaToUI() {
+            document.getElementById('tournamentTitle').value = eventMeta.title || '';
+            document.getElementById('tournamentSubtitle').value = eventMeta.subtitle || '';
+            document.getElementById('tournamentSubtitle2').value = eventMeta.subtitle2 || '';
+        }
+
+        function toggleTwoRunUI() {
+            const mode = document.getElementById('dayRunMode').value;
+            const els = document.querySelectorAll('.two-run-only');
+            els.forEach(el => {
+                el.style.display = (mode === 'double') ? 'flex' : 'none';
+            });
+        }
+
+        function parseSaveDataCsv(csvText) {
+            const lines = csvText.split(/\r\n|\n/);
+            if (lines.length < 2) return null;
+
+            function parseCsvLine(line) {
+                const result = [];
+                let cell = '';
+                let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const c = line[i];
+                    if (c === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (c === ',' && !inQuotes) {
+                        result.push(cell.trim());
+                        cell = '';
+                    } else {
+                        cell += c;
+                    }
+                }
+                result.push(cell.trim());
+                return result;
+            }
+
+            const data = {
+                sheetUrl: '',
+                meta: {},
+                mappings: {},
+                daySettings: {},
+                rows: []
+            };
+
+            let currentSection = '';
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+
+                if (line.startsWith('### SHEET_URL')) {
+                    currentSection = 'url';
+                    continue;
+                } else if (line.startsWith('### EVENT_META')) {
+                    currentSection = 'meta';
+                    continue;
+                } else if (line.startsWith('### MAPPINGS')) {
+                    currentSection = 'mappings';
+                    continue;
+                } else if (line.startsWith('### DAY_SETTINGS')) {
+                    currentSection = 'daySettings';
+                    continue;
+                } else if (line.startsWith('### ROWS')) {
+                    currentSection = 'rows';
+                    continue;
+                }
+
+                if (currentSection === 'url') {
+                    data.sheetUrl = line.replace(/^"|"$/g, '');
+                } else if (currentSection === 'meta') {
+                    const cols = parseCsvLine(line);
+                    if (cols.length >= 2 && !(cols[0] === 'key' && cols[1] === 'value')) {
+                        data.meta[cols[0]] = cols[1];
+                    }
+                } else if (currentSection === 'mappings') {
+                    const cols = parseCsvLine(line);
+                    if (cols.length >= 2 && !(cols[0] === 'key' && cols[1] === 'column')) {
+                        data.mappings[cols[0]] = cols[1];
+                    }
+                } else if (currentSection === 'daySettings') {
+                    const cols = parseCsvLine(line);
+                    if (cols.length >= 7 && !(cols[0] === 'day' && cols[1] === 'dateStr')) {
+                        data.daySettings[cols[0]] = {
+                            dateStr: cols[1],
+                            startTime: cols[2],
+                            intMin: parseInt(cols[3], 10) || 0,
+                            intSec: parseInt(cols[4], 10) || 0,
+                            gapMin: parseInt(cols[5], 10) || 0,
+                            gapSec: parseInt(cols[6], 10) || 0,
+                            sessionTitle: cols[7] || '',
+                            runMode: cols[8] || 'single',
+                            secondStartTime: cols[9] || '11:00'
+                        };
+                    }
+                } else if (currentSection === 'rows') {
+                    const cols = parseCsvLine(line);
+                    if (cols.length >= 6 && !(cols[0] === 'day' && cols[2] === 'className')) {
+                        data.rows.push({
+                            day: cols[0],
+                            dateStr: cols[1],
+                            className: cols[2],
+                            time: cols[3],
+                            bib: cols[4] || '',
+                            name: cols[5] || '',
+                            time2: cols[6] || ''
+                        });
+                    }
+                }
+            }
+            return data;
+        }
+
+        async function loadDataFromTarget() {
+            const urlInput = document.getElementById('targetSheetUrl');
+            const fileInput = document.getElementById('importSaveFile');
+            const loadBtn = document.getElementById('loadButton');
+
+            let sheetUrl = urlInput.value;
+
+            if (fileInput.files && fileInput.files.length > 0) {
+                showStatus('作業途中CSVを読み込んでいます...', 'loading');
+                try {
+                    const fileText = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = (e) => resolve(e.target.result);
+                        reader.onerror = (e) => reject(e);
+                        reader.readAsText(fileInput.files[0], 'UTF-8');
+                    });
+                    
+                    importedSaveData = parseSaveDataCsv(fileText);
+                    if (importedSaveData && importedSaveData.sheetUrl) {
+                        sheetUrl = importedSaveData.sheetUrl;
+                        urlInput.value = sheetUrl;
+                    }
+                } catch (err) {
+                    console.error('ファイル読み込みエラー', err);
+                }
+            }
+
+            if (!sheetUrl) {
+                showStatus('', 'error');
+                alert('申込スプレッドシートのURLを入力するか、作業途中CSVを選択してください。');
+                return;
+            }
+
+            loadBtn.disabled = true;
+            showStatus('スプレッドシートからデータを取得しています... しばらくお待ちください。', 'loading');
+
+            try {
+                let requestUrl = `${COMMON_GAS_URL}?url=${encodeURIComponent(sheetUrl)}`;
+                const res = await fetch(requestUrl);
+                const json = await res.json();
+                
+                if (json.error) {
+                    showStatus('エラー: ' + json.error, 'error');
+                    loadBtn.disabled = false;
+                    return;
+                }
+
+                rawData = json;
+                setupMappings(json.headers);
+
+                if (importedSaveData) {
+                    if (importedSaveData.meta) {
+                        if (importedSaveData.meta.title !== undefined) eventMeta.title = importedSaveData.meta.title;
+                        if (importedSaveData.meta.subtitle !== undefined) eventMeta.subtitle = importedSaveData.meta.subtitle;
+                        if (importedSaveData.meta.subtitle2 !== undefined) eventMeta.subtitle2 = importedSaveData.meta.subtitle2;
+                        applyEventMetaToUI();
+                    }
+
+                    if (importedSaveData.mappings) {
+                        for (const [key, colVal] of Object.entries(importedSaveData.mappings)) {
+                            const useEl = document.getElementById('use' + key);
+                            const mapEl = document.getElementById('map' + key);
+                            if (useEl && mapEl) {
+                                useEl.checked = true;
+                                mapEl.disabled = false;
+                                mapEl.value = colVal;
+                            }
+                        }
+                    }
+
+                    if (importedSaveData.daySettings) {
+                        for (const [dayKey, sObj] of Object.entries(importedSaveData.daySettings)) {
+                            if (daySettings[dayKey]) {
+                                daySettings[dayKey] = Object.assign({}, daySettings[dayKey], sObj);
+                            }
+                        }
+                    }
+                }
+
+                document.getElementById('mappingCard').style.display = 'block';
+                
+                const successMsg = importedSaveData ? 
+                    '作業途中CSVの読み込み成功！マッピング設定を自動復元しました。「参加者一覧を確認する」へ進んでください。' : 
+                    'データの取得に成功しました！必要な項目にチェックを入れて列を選択してください。';
+                
+                showStatus(successMsg, 'success');
+                document.getElementById('mappingCard').scrollIntoView({ behavior: 'smooth' });
+            } catch (err) {
+                console.error(err);
+                showStatus('データの取得に失敗しました。URLやアクセス権限を確認してください。', 'error');
+            } finally {
+                loadBtn.disabled = false;
+            }
+        }
+
+        function toggleMapping(key) {
+            const isChecked = document.getElementById('use' + key).checked;
+            document.getElementById('map' + key).disabled = !isChecked;
+        }
+
+        function setupMappings(headers) {
+            const keys = ['Name', 'Kana', 'Pref', 'Club', 'SubCat', 'Cat1', 'Cat2', 'Cat3', 'Cat4', 'Cat5', 'Other1', 'Other2', 'Other3'];
+            
+            keys.forEach(key => {
+                const sel = document.getElementById('map' + key);
+                sel.innerHTML = '<option value="">-- 選択してください --</option>';
+                headers.forEach(h => {
+                    const opt = document.createElement('option');
+                    opt.value = h;
+                    opt.textContent = h;
+                    sel.appendChild(opt);
+                });
+                
+                document.getElementById('use' + key).checked = false;
+                sel.value = '';
+                sel.disabled = true;
+            });
+        }
+
+        function getActiveMappings(excludeCategories = false) {
+            const mappings = {};
+            const keys = ['Name', 'Kana', 'Pref', 'Club', 'SubCat', 'Cat1', 'Cat2', 'Cat3', 'Cat4', 'Cat5', 'Other1', 'Other2', 'Other3'];
+            keys.forEach(key => {
+                if (excludeCategories && ['Cat1', 'Cat2', 'Cat3', 'Cat4', 'Cat5'].includes(key)) {
+                    return;
+                }
+                const useEl = document.getElementById('use' + key);
+                const mapEl = document.getElementById('map' + key);
+                if (useEl && useEl.checked && mapEl && mapEl.value) {
+                    mappings[key] = { label: document.querySelector(`label[for="use${key}"]`).textContent.replace(':', ''), col: mapEl.value };
+                }
+            });
+            return mappings;
+        }
+
+        function getParticipantCategories(row) {
+            const catKeys = ['Cat1', 'Cat2', 'Cat3', 'Cat4', 'Cat5'];
+            const classes = [];
+            catKeys.forEach(k => {
+                const useEl = document.getElementById('use' + k);
+                const mapEl = document.getElementById('map' + k);
+                if (useEl && useEl.checked && mapEl && mapEl.value) {
+                    const val = row[mapEl.value];
+                    if (val) {
+                        const str = String(val).trim();
+                        if (str !== '' && !str.includes('選択してください') && !str.includes('--')) {
+                            classes.push(str);
+                        }
+                    }
+                }
+            });
+            return classes;
+        }
+
+        function showParticipantList() {
+            const nameCol = document.getElementById('useName').checked ? document.getElementById('mapName').value : '';
+            if (!nameCol) {
+                alert('「氏名」にチェックを入れ、担当列を選択してください。');
+                return;
+            }
+
+            const activeMappings = getActiveMappings(false);
+            const classSet = new Set();
+
+            rawData.rows.forEach((row) => {
+                const nameVal = row[nameCol];
+                if (!nameVal) return;
+
+                const participantCats = getParticipantCategories(row);
+                participantCats.forEach(c => classSet.add(c));
+            });
+
+            if (importedSaveData && importedSaveData.rows && importedSaveData.rows.length > 0) {
+                const csvClassOrder = [];
+                const csvClassDayMap = {};
+
+                importedSaveData.rows.forEach(r => {
+                    if (r.className && !csvClassOrder.includes(r.className)) {
+                        csvClassOrder.push(r.className);
+                        csvClassDayMap[r.className] = r.day || "1日目";
+                    }
+                });
+
+                classDataList = csvClassOrder.map(cls => ({ name: cls, day: csvClassDayMap[cls] || "1日目" }));
+
+                Array.from(classSet).forEach(cls => {
+                    if (!csvClassOrder.includes(cls)) {
+                        classDataList.push({ name: cls, day: "1日目" });
+                    }
+                });
+            } else {
+                classDataList = Array.from(classSet).map(cls => ({ name: cls, day: "1日目" }));
+            }
+
+            const container = document.getElementById('participantsTableContainer');
+            let html = `<table><thead><tr><th>No.</th>`;
+            for (const info of Object.values(activeMappings)) {
+                html += `<th>${info.label}</th>`;
+            }
+            html += `<th>検出された申込種目一覧</th></tr></thead><tbody>`;
+
+            rawData.rows.forEach((row, idx) => {
+                const nameVal = row[nameCol];
+                if (!nameVal) return;
+
+                const participantCats = getParticipantCategories(row);
+                html += `<tr><td>${idx + 1}</td>`;
+                for (const key of Object.keys(activeMappings)) {
+                    let val = row[activeMappings[key].col] || '';
+                    if (key === 'SubCat') val = cleanText(val);
+                    html += `<td>${val}</td>`;
+                }
+                html += `<td><strong>${participantCats.join(', ')}</strong></td></tr>`;
+            });
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+
+            document.getElementById('participantsCard').style.display = 'block';
+            document.getElementById('participantsCard').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function goToOrderAdjustment() {
+            renderOrderTable();
+            document.getElementById('scheduleCard').style.display = 'block';
+            document.getElementById('scheduleCard').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function renderOrderTable() {
+            syncOrderTableFromUI();
+
+            const container = document.getElementById('classOrderContainer');
+            if (classDataList.length === 0) {
+                container.innerHTML = '<p style="color: red;">有効な種目が見つかりませんでした。カテゴリーの選択を確認してください。</p>';
+                return;
+            }
+
+            let headerHtml = `<div class="section-header">`;
+            headerHtml += `<h3>競技順と開催日の調整</h3>`;
+            headerHtml += `<div class="inline-move-box">`;
+            headerHtml += `<span>チェックした種目を</span>`;
+            headerHtml += `<select id="moveClassPos" style="width: 80px; padding: 3px;">`;
+            for (let i = 1; i <= classDataList.length; i++) {
+                headerHtml += `<option value="${i}">第 ${i} 競技</option>`;
+            }
+            headerHtml += `<option value="last">一番後ろ</option>`;
+            headerHtml += `</select>`;
+            headerHtml += `<span>の前に移動</span>`;
+            headerHtml += `<button onclick="moveCheckedClasses()">移動実行</button>`;
+            headerHtml += `</div>`;
+            headerHtml += `</div>`;
+
+            let html = headerHtml;
+            html += `<table><thead><tr><th style="width: 40px; text-align: center;"><input type="checkbox" onchange="toggleSelectAllClasses(this)" title="全員選択/解除"></th><th style="width: 80px;">競技順</th><th>種目名</th><th style="width: 130px;">開催日</th><th style="width: 100px;">操作</th></tr></thead><tbody>`;
+
+            classDataList.forEach((item, idx) => {
+                const checkboxId = `chk_class_${idx}`;
+                html += `<tr>
+                    <td style="text-align: center;"><input type="checkbox" class="class-chk" data-index="${idx}" id="${checkboxId}"></td>
+                    <td><strong>第 ${idx + 1} 競技</strong></td>
+                    <td><strong>${item.name}</strong></td>
+                    <td>
+                        <select id="daySelect_${idx}" style="width: 120px;">
+                            <option value="1日目" ${item.day === '1日目' ? 'selected' : ''}>1日目</option>
+                            <option value="2日目" ${item.day === '2日目' ? 'selected' : ''}>2日目</option>
+                            <option value="3日目" ${item.day === '3日目' ? 'selected' : ''}>3日目</option>
+                        </select>
+                    </td>
+                    <td>
+                        <button onclick="syncOrderTableFromUI(); moveClassOrder(${idx}, -1)" style="padding: 2px 5px; font-size: 11px;">▲</button>
+                        <button onclick="syncOrderTableFromUI(); moveClassOrder(${idx}, 1)" style="padding: 2px 5px; font-size: 11px;">▼</button>
+                    </td>
+                </tr>`;
+            });
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        function syncOrderTableFromUI() {
+            classDataList.forEach((item, idx) => {
+                const sel = document.getElementById(`daySelect_${idx}`);
+                if (sel) {
+                    item.day = sel.value;
+                }
+            });
+        }
+
+        function toggleSelectAllClasses(masterChk) {
+            const checkboxes = document.querySelectorAll('.class-chk');
+            checkboxes.forEach(chk => {
+                chk.checked = masterChk.checked;
+            });
+        }
+
+        function moveCheckedClasses() {
+            syncOrderTableFromUI();
+            const checkboxes = document.querySelectorAll('.class-chk:checked');
+            if (checkboxes.length === 0) {
+                alert('移動させたい種目にチェックを入れてください。');
+                return;
+            }
+
+            const selectedIndices = Array.from(checkboxes).map(chk => parseInt(chk.getAttribute('data-index'), 10));
+            const moving = [];
+            const remaining = [];
+
+            classDataList.forEach((item, idx) => {
+                if (selectedIndices.includes(idx)) {
+                    moving.push(item);
+                } else {
+                    remaining.push(item);
+                }
+            });
+
+            const posVal = document.getElementById('moveClassPos').value;
+            let insertIndex;
+            if (posVal === 'last') {
+                insertIndex = remaining.length;
+            } else {
+                insertIndex = parseInt(posVal, 10) - 1;
+                if (insertIndex < 0) insertIndex = 0;
+                if (insertIndex > remaining.length) insertIndex = remaining.length;
+            }
+
+            remaining.splice(insertIndex, 0, ...moving);
+            classDataList = remaining;
+
+            renderOrderTable();
+        }
+
+        function moveClassOrder(idx, direction) {
+            const targetIdx = idx + direction;
+            if (targetIdx < 0 || targetIdx >= classDataList.length) return;
+
+            const temp = classDataList[idx];
+            classDataList[idx] = classDataList[targetIdx];
+            classDataList[targetIdx] = temp;
+
+            renderOrderTable();
+        }
+
+        let finalGroupedData = {};
+
+        function generateFinalStartList() {
+            syncOrderTableFromUI();
+
+            finalGroupedData = {};
+            playerBibMap = {};
+            playerTimeMap = {};
+            playerTime2Map = {};
+            const activeMappings = getActiveMappings(true);
+            const nameCol = document.getElementById('mapName').value;
+
+            classDataList.forEach(item => {
+                finalGroupedData[item.name] = { day: item.day, entries: [] };
+            });
+
+            const currentEntriesMap = {};
+            rawData.rows.forEach((row) => {
+                const nameVal = row[nameCol] ? String(row[nameCol]).trim() : '';
+                if (!nameVal) return;
+
+                const participantCats = getParticipantCategories(row);
+                participantCats.forEach(cat => {
+                    if (finalGroupedData[cat]) {
+                        if (!currentEntriesMap[cat]) currentEntriesMap[cat] = [];
+                        
+                        const entry = { className: cat, playerName: nameVal, day: finalGroupedData[cat].day };
+                        for (const [key, info] of Object.entries(activeMappings)) {
+                            let val = row[info.col] || '';
+                            if (key === 'SubCat') {
+                                val = cleanText(val);
+                            }
+                            entry[key] = val;
+                        }
+                        currentEntriesMap[cat].push(entry);
+                    }
+                });
+            });
+
+            if (importedSaveData && importedSaveData.rows && importedSaveData.rows.length > 0) {
+                const savePlayerMapByCat = {};
+                importedSaveData.rows.forEach(r => {
+                    if (!savePlayerMapByCat[r.className]) savePlayerMapByCat[r.className] = [];
+                    savePlayerMapByCat[r.className].push(r);
+                });
+
+                for (const [catName, groupObj] of Object.entries(finalGroupedData)) {
+                    const currentList = currentEntriesMap[catName] || [];
+                    const saveList = savePlayerMapByCat[catName] || [];
+
+                    const restoredEntries = [];
+                    const processedNames = new Set();
+
+                    saveList.forEach(saveRow => {
+                        const matchedEntry = currentList.find(e => e.playerName === saveRow.name);
+                        if (matchedEntry) {
+                            restoredEntries.push(matchedEntry);
+                            processedNames.add(matchedEntry.playerName);
+
+                            const uniqueKey = `${matchedEntry.playerName}_${catName}`;
+                            if (saveRow.bib) playerBibMap[matchedEntry.playerName] = saveRow.bib;
+                            if (saveRow.time) playerTimeMap[uniqueKey] = saveRow.time;
+                            if (saveRow.time2) playerTime2Map[uniqueKey] = saveRow.time2;
+                        }
+                    });
+
+                    currentList.forEach(entry => {
+                        if (!processedNames.has(entry.playerName)) {
+                            restoredEntries.push(entry);
+                        }
+                    });
+
+                    groupObj.entries = restoredEntries;
+                }
+            } else {
+                for (const [catName, groupObj] of Object.entries(finalGroupedData)) {
+                    groupObj.entries = currentEntriesMap[catName] || [];
+                }
+            }
+
+            applyEventMetaToUI();
+            updateDaySettingsUI();
+            renderFinalList();
+            document.getElementById('resultCard').style.display = 'block';
+            document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function updateDaySettingsUI() {
+            const selectedDay = document.getElementById('targetDaySelect').value;
+            const settings = daySettings[selectedDay];
+            if (settings) {
+                document.getElementById('dayDateLabel').value = settings.dateStr || '';
+                document.getElementById('daySessionTitle').value = settings.sessionTitle || '';
+                document.getElementById('dayRunMode').value = settings.runMode || 'single';
+                document.getElementById('dayStartTime').value = settings.startTime || '10:00';
+                document.getElementById('daySecondStartTime').value = settings.secondStartTime || '11:00';
+                document.getElementById('dayIntervalMin').value = settings.intMin ?? 1;
+                document.getElementById('dayIntervalSec').value = settings.intSec ?? 0;
+                document.getElementById('dayCategoryGapMin').value = settings.gapMin ?? 2;
+                document.getElementById('dayCategoryGapSec').value = settings.gapSec ?? 0;
+            }
+            toggleTwoRunUI();
+        }
+
+        function saveCurrentDaySettings() {
+            const selectedDay = document.getElementById('targetDaySelect').value;
+            daySettings[selectedDay] = {
+                dateStr: document.getElementById('dayDateLabel').value,
+                sessionTitle: document.getElementById('daySessionTitle').value,
+                runMode: document.getElementById('dayRunMode').value,
+                startTime: document.getElementById('dayStartTime').value,
+                secondStartTime: document.getElementById('daySecondStartTime').value,
+                intMin: parseInt(document.getElementById('dayIntervalMin').value, 10) || 0,
+                intSec: parseInt(document.getElementById('dayIntervalSec').value, 10) || 0,
+                gapMin: parseInt(document.getElementById('dayCategoryGapMin').value, 10) || 0,
+                gapSec: parseInt(document.getElementById('dayCategoryGapSec').value, 10) || 0
+            };
+        }
+
+        function parseStartTimeToSecs(tStr) {
+            if (!tStr) return null;
+            const parts = tStr.split(':').map(v => parseInt(v, 10));
+            if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return null;
+            return ((parts[0] || 0) * 3600) + ((parts[1] || 0) * 60) + (parts[2] || 0);
+        }
+
+        function formatSecsToTime(totalSecs) {
+            let calcH = Math.floor(totalSecs / 3600) % 24;
+            let calcM = Math.floor((totalSecs % 3600) / 60);
+            let calcS = totalSecs % 60;
+            return String(calcH).padStart(2, '0') + ':' + 
+                   String(calcM).padStart(2, '0') + ':' + 
+                   String(calcS).padStart(2, '0');
+        }
+
+        function calculateRunSequenceForDay(selectedDay, startSecs, intervalSec, categoryGapSec, targetMap) {
+            let currentTotalSecs = startSecs;
+            let isFirstCategoryInDay = true;
+
+            classDataList.forEach(item => {
+                const groupKey = item.name;
+                const groupObj = finalGroupedData[groupKey];
+                if (!groupObj || groupObj.day !== selectedDay || groupObj.entries.length === 0) return;
+
+                if (!isFirstCategoryInDay) {
+                    currentTotalSecs += categoryGapSec;
+                }
+                isFirstCategoryInDay = false;
+
+                groupObj.entries.forEach((entry, idx) => {
+                    if (idx > 0) {
+                        currentTotalSecs += intervalSec;
+                    }
+                    const uniqueKey = `${entry.playerName}_${groupKey}`;
+                    targetMap[uniqueKey] = formatSecsToTime(currentTotalSecs);
+                });
+            });
+        }
+
+        function autoCalculateTimesForSelectedDay() {
+            saveCurrentDaySettings();
+            const selectedDay = document.getElementById('targetDaySelect').value;
+            const settings = daySettings[selectedDay];
+
+            const startSecs = parseStartTimeToSecs(settings.startTime);
+            if (startSecs === null) {
+                alert('開始時刻を入力してください。');
+                return;
+            }
+
+            const intervalSec = (settings.intMin * 60) + settings.intSec;
+            const categoryGapSec = (settings.gapMin * 60) + settings.gapSec;
+
+            calculateRunSequenceForDay(selectedDay, startSecs, intervalSec, categoryGapSec, playerTimeMap);
+
+            if (settings.runMode === 'double') {
+                const secondStartSecs = parseStartTimeToSecs(settings.secondStartTime);
+                if (secondStartSecs !== null) {
+                    calculateRunSequenceForDay(selectedDay, secondStartSecs, intervalSec, categoryGapSec, playerTime2Map);
+                }
+            }
+
+            renderFinalList();
+            alert(`${selectedDay} の発艇時刻の自動計算が完了しました！`);
+        }
+
+        function shiftMapFromTarget(playerName, groupKey, newTimeVal, targetMap, inputPrefix) {
+            const uniqueKey = `${playerName}_${groupKey}`;
+            targetMap[uniqueKey] = newTimeVal;
+
+            let baseSecs = parseStartTimeToSecs(newTimeVal);
+            if (baseSecs === null) return;
+
+            let isTargetFound = false;
+            let targetDay = finalGroupedData[groupKey] ? finalGroupedData[groupKey].day : "1日目";
+            let settings = daySettings[targetDay] || { intMin: 1, intSec: 0, gapMin: 2, gapSec: 0 };
+            let intervalSec = (settings.intMin * 60) + settings.intSec;
+            let categoryGapSec = (settings.gapMin * 60) + settings.gapSec;
+
+            classDataList.forEach(item => {
+                const gKey = item.name;
+                const gObj = finalGroupedData[gKey];
+                if (!gObj || gObj.day !== targetDay || gObj.entries.length === 0) return;
+
+                const entries = gObj.entries;
+
+                entries.forEach((entry, idx) => {
+                    if (!isTargetFound) {
+                        if (gKey === groupKey && entry.playerName === playerName) {
+                            isTargetFound = true;
+                        }
+                    } else {
+                        if (idx === 0) {
+                            baseSecs += categoryGapSec;
+                        } else {
+                            baseSecs += intervalSec;
+                        }
+
+                        const nextKey = `${entry.playerName}_${gKey}`;
+                        const shiftedTime = formatSecsToTime(baseSecs);
+                        targetMap[nextKey] = shiftedTime;
+
+                        const inputEl = document.getElementById(`${inputPrefix}_${gKey}_${idx}`);
+                        if (inputEl) {
+                            inputEl.value = shiftedTime;
+                        }
+                    }
+                });
+            });
+        }
+
+        function updateIndividualTimeWithShift(playerName, groupKey, newTimeVal) {
+            shiftMapFromTarget(playerName, groupKey, newTimeVal, playerTimeMap, 'timeInput');
+        }
+
+        function updateIndividualTime2WithShift(playerName, groupKey, newTimeVal) {
+            shiftMapFromTarget(playerName, groupKey, newTimeVal, playerTime2Map, 'time2Input');
+        }
+
+        function autoAssignBibs() {
+            const startNo = parseInt(document.getElementById('startBibNo').value, 10) || 1;
+            const missingText = document.getElementById('missingBibs').value;
+            
+            const missingSet = new Set(
+                missingText.split(/[,、\s]+/)
+                    .map(v => parseInt(v.trim(), 10))
+                    .filter(v => !isNaN(v))
+            );
+
+            playerBibMap = {};
+            let currentBib = startNo;
+
+            classDataList.forEach(item => {
+                const groupObj = finalGroupedData[item.name];
+                if (groupObj && groupObj.entries) {
+                    groupObj.entries.forEach(entry => {
+                        const name = entry.playerName;
+                        if (name && playerBibMap[name] === undefined) {
+                            while (missingSet.has(currentBib)) {
+                                currentBib++;
+                            }
+                            playerBibMap[name] = currentBib;
+                            currentBib++;
+                        }
+                    });
+                }
+            });
+
+            renderFinalList();
+            alert('Bib No の割り当てが完了しました！');
+        }
+
+        function renderFinalList() {
+            const container = document.getElementById('finalListContainer');
+            container.innerHTML = '';
+            const activeMappings = getActiveMappings(true);
+
+            classDataList.forEach(item => {
+                const groupKey = item.name;
+                const groupObj = finalGroupedData[groupKey];
+                if (!groupObj || groupObj.entries.length === 0) return;
+
+                const dayKey = groupObj.day || "1日目";
+                const isDoubleRun = (daySettings[dayKey] && daySettings[dayKey].runMode === 'double');
+                const entries = groupObj.entries;
+                const section = document.createElement('div');
+                section.className = 'day-section';
+                
+                let headerHtml = `<div class="section-header">`;
+                headerHtml += `<h3>[${dayKey}] ${groupKey} (エントリー人数: ${entries.length}名)</h3>`;
+                headerHtml += `<div class="inline-move-box">`;
+                headerHtml += `<span>チェックした選手を</span>`;
+                headerHtml += `<select id="movePos_${CSS.escape(groupKey)}" style="width: 80px; padding: 3px;">`;
+                for (let i = 1; i <= entries.length; i++) {
+                    headerHtml += `<option value="${i}">${i}番目</option>`;
+                }
+                headerHtml += `<option value="last">一番後ろ</option>`;
+                headerHtml += `</select>`;
+                headerHtml += `<span>の前に移動</span>`;
+                headerHtml += `<button onclick="moveCheckedInGroup('${groupKey}')">移動実行</button>`;
+                headerHtml += `</div>`;
+                headerHtml += `</div>`;
+
+                let html = headerHtml;
+                html += `<table><thead><tr><th style="width: 40px; text-align: center;"><input type="checkbox" onchange="toggleSelectAllInGroup(this, '${groupKey}')" title="全員選択/解除"></th>`;
+                html += `<th style="width: 50px;">発艇順</th><th style="width: 80px;">Bib No</th>`;
+                if (isDoubleRun) {
+                    html += `<th style="width: 90px;">1漕目</th><th style="width: 90px;">2漕目</th>`;
+                } else {
+                    html += `<th style="width: 90px;">発艇時刻</th>`;
+                }
+                for (const info of Object.values(activeMappings)) {
+                    html += `<th>${info.label}</th>`;
+                }
+                html += `<th style="width: 80px;">操作</th></tr></thead><tbody>`;
+
+                entries.forEach((entry, idx) => {
+                    const assignedBib = playerBibMap[entry.playerName] !== undefined ? playerBibMap[entry.playerName] : '';
+                    const uniqueKey = `${entry.playerName}_${groupKey}`;
+                    const assignedTime = playerTimeMap[uniqueKey] !== undefined ? playerTimeMap[uniqueKey] : '';
+                    const assignedTime2 = playerTime2Map[uniqueKey] !== undefined ? playerTime2Map[uniqueKey] : '';
+                    const checkboxId = `chk_${groupKey}_${idx}`;
+                    const timeInputId = `timeInput_${groupKey}_${idx}`;
+                    const time2InputId = `time2Input_${groupKey}_${idx}`;
+
+                    html += `<tr>
+                        <td style="text-align: center;"><input type="checkbox" class="player-chk-${groupKey}" data-name="${entry.playerName}" id="${checkboxId}"></td>
+                        <td>${idx + 1}</td>
+                        <td><input type="text" value="${assignedBib}" style="width: 70px;" placeholder="Bib" onchange="updateIndividualBib('${entry.playerName}', this.value)"></td>`;
+                    if (isDoubleRun) {
+                        html += `<td><input type="text" id="${timeInputId}" value="${assignedTime}" style="width: 80px;" placeholder="HH:MM:SS" onchange="updateIndividualTimeWithShift('${entry.playerName}', '${groupKey}', this.value)"></td>`;
+                        html += `<td><input type="text" id="${time2InputId}" value="${assignedTime2}" style="width: 80px;" placeholder="HH:MM:SS" onchange="updateIndividualTime2WithShift('${entry.playerName}', '${groupKey}', this.value)"></td>`;
+                    } else {
+                        html += `<td><input type="text" id="${timeInputId}" value="${assignedTime}" style="width: 80px;" placeholder="HH:MM:SS" onchange="updateIndividualTimeWithShift('${entry.playerName}', '${groupKey}', this.value)"></td>`;
+                    }
+                    
+                    for (const key of Object.keys(activeMappings)) {
+                        html += `<td>${entry[key] || ''}</td>`;
+                    }
+
+                    html += `<td>
+                            <button onclick="moveRow('${groupKey}', ${idx}, -1)" style="padding: 2px 5px; font-size: 11px;">▲</button>
+                            <button onclick="moveRow('${groupKey}', ${idx}, 1)" style="padding: 2px 5px; font-size: 11px;">▼</button>
+                        </td>
+                    </tr>`;
+                });
+                html += `</tbody></table>`;
+                section.innerHTML = html;
+                container.appendChild(section);
+            });
+        }
+
+        function toggleSelectAllInGroup(masterChk, groupKey) {
+            const checkboxes = document.querySelectorAll(`.player-chk-${CSS.escape(groupKey)}`);
+            checkboxes.forEach(chk => {
+                chk.checked = masterChk.checked;
+            });
+        }
+
+        function moveCheckedInGroup(groupKey) {
+            const checkboxes = document.querySelectorAll(`.player-chk-${CSS.escape(groupKey)}:checked`);
+            if (checkboxes.length === 0) {
+                alert('移動させたい選手にチェックを入れてください。');
+                return;
+            }
+
+            const selectedNames = Array.from(checkboxes).map(chk => chk.getAttribute('data-name'));
+            const entries = finalGroupedData[groupKey].entries;
+
+            const moving = [];
+            const remaining = [];
+            entries.forEach(e => {
+                if (selectedNames.includes(e.playerName)) {
+                    moving.push(e);
+                } else {
+                    remaining.push(e);
+                }
+            });
+
+            const posVal = document.getElementById(`movePos_${groupKey}`).value;
+            let insertIndex;
+            if (posVal === 'last') {
+                insertIndex = remaining.length;
+            } else {
+                insertIndex = parseInt(posVal, 10) - 1;
+                if (insertIndex < 0) insertIndex = 0;
+                if (insertIndex > remaining.length) insertIndex = remaining.length;
+            }
+
+            remaining.splice(insertIndex, 0, ...moving);
+            finalGroupedData[groupKey].entries = remaining;
+
+            renderFinalList();
+        }
+
+        function updateIndividualBib(playerName, val) {
+            playerBibMap[playerName] = val;
+            renderFinalList();
+        }
+
+        function moveRow(groupKey, idx, direction) {
+            const list = finalGroupedData[groupKey].entries;
+            const targetIdx = idx + direction;
+            if (targetIdx < 0 || targetIdx >= list.length) return;
+            
+            const temp = list[idx];
+            list[idx] = list[targetIdx];
+            list[targetIdx] = temp;
+
+            renderFinalList();
+        }
+
+        function exportSaveData() {
+            saveEventMeta();
+            saveCurrentDaySettings();
+
+            const sheetUrl = document.getElementById('targetSheetUrl').value;
+            const activeMappings = getActiveMappings(false);
+
+            let content = '\uFEFF';
+            content += '### SHEET_URL\n';
+            content += `"${sheetUrl}"\n\n`;
+
+            content += '### EVENT_META\n';
+            content += 'key,value\n';
+            content += `"title","${(eventMeta.title || '').replace(/"/g, '""')}"\n`;
+            content += `"subtitle","${(eventMeta.subtitle || '').replace(/"/g, '""')}"\n`;
+            content += `"subtitle2","${(eventMeta.subtitle2 || '').replace(/"/g, '""')}"\n\n`;
+
+            content += '### MAPPINGS\n';
+            content += 'key,column\n';
+            for (const [key, info] of Object.entries(activeMappings)) {
+                content += `"${key}","${info.col}"\n`;
+            }
+            content += '\n';
+
+            content += '### DAY_SETTINGS\n';
+            content += 'day,dateStr,startTime,intMin,intSec,gapMin,gapSec,sessionTitle,runMode,secondStartTime\n';
+            for (const [dayKey, sObj] of Object.entries(daySettings)) {
+                content += `"${dayKey}","${sObj.dateStr}","${sObj.startTime}",${sObj.intMin},${sObj.intSec},${sObj.gapMin},${sObj.gapSec},"${(sObj.sessionTitle || '').replace(/"/g, '""')}","${sObj.runMode || 'single'}","${sObj.secondStartTime || '11:00'}"\n`;
+            }
+            content += '\n';
+
+            content += '### ROWS\n';
+            content += 'day,dateStr,className,time,bibNo,playerName,time2\n';
+            classDataList.forEach(item => {
+                const groupKey = item.name;
+                const groupObj = finalGroupedData[groupKey];
+                if (!groupObj || !groupObj.entries) return;
+
+                groupObj.entries.forEach((entry) => {
+                    const day = groupObj.day || "1日目";
+                    const dateStr = daySettings[day] ? daySettings[day].dateStr : "";
+                    const bib = playerBibMap[entry.playerName] !== undefined ? playerBibMap[entry.playerName] : '';
+                    const uniqueKey = `${entry.playerName}_${groupKey}`;
+                    const time = playerTimeMap[uniqueKey] !== undefined ? playerTimeMap[uniqueKey] : '';
+                    const time2 = playerTime2Map[uniqueKey] !== undefined ? playerTime2Map[uniqueKey] : '';
+
+                    content += `"${day}","${dateStr}","${entry.className}","${time}","${bib}","${entry.playerName}","${time2}"\n`;
+                });
+            });
+
+            const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'start_list_save.csv';
+            link.click();
+        }
+
+        function exportFinalCSV() {
+            const activeMappings = getActiveMappings(true);
+            const targetClasses = classDataList.filter(item => {
+                const gObj = finalGroupedData[item.name];
+                return gObj && gObj.entries && gObj.entries.length > 0;
+            });
+
+            const hasAnyDoubleRun = targetClasses.some(item => {
+                const d = finalGroupedData[item.name].day || "1日目";
+                return daySettings[d] && daySettings[d].runMode === 'double';
+            });
+
+            const headers = ['開催日', '日付', '競技順・種目', '発艇順', 'BibNo'];
+            if (hasAnyDoubleRun) {
+                headers.push('1漕目', '2漕目');
+            } else {
+                headers.push('発艇時刻');
+            }
+            for (const info of Object.values(activeMappings)) {
+                headers.push(info.label);
+            }
+
+            let csv = '\uFEFF' + headers.join(',') + '\n';
+            targetClasses.forEach(item => {
+                const groupKey = item.name;
+                const groupObj = finalGroupedData[groupKey];
+                const day = groupObj.day || "1日目";
+                const dateStr = daySettings[day] ? daySettings[day].dateStr : "";
+
+                groupObj.entries.forEach((entry, idx) => {
+                    const bib = playerBibMap[entry.playerName] !== undefined ? playerBibMap[entry.playerName] : '';
+                    const uniqueKey = `${entry.playerName}_${groupKey}`;
+                    const time = playerTimeMap[uniqueKey] !== undefined ? playerTimeMap[uniqueKey] : '';
+                    const time2 = playerTime2Map[uniqueKey] !== undefined ? playerTime2Map[uniqueKey] : '';
+
+                    let rowArr = [`"${day}"`, `"${dateStr}"`, `"${entry.className}"`, idx + 1, `"${bib}"`];
+                    if (hasAnyDoubleRun) {
+                        rowArr.push(`"${time}"`, `"${time2}"`);
+                    } else {
+                        rowArr.push(`"${time}"`);
+                    }
+                    for (const key of Object.keys(activeMappings)) {
+                        rowArr.push(`"${entry[key] || ''}"`);
+                    }
+                    csv += rowArr.join(',') + '\n';
+                });
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'start_list_final.csv';
+            link.click();
+        }
+
+        function openReceptionPreview() {
+            saveEventMeta();
+            saveCurrentDaySettings();
+
+            const activeMappings = getActiveMappings(true);
+            const hasKanaMapping = Boolean(activeMappings.Kana);
+            const baseDaysOrder = ["1日目", "2日目", "3日目"];
+            const activeDaysSet = new Set(["1日目", "2日目"]);
+            const playerMap = new Map();
+
+            classDataList.forEach(item => {
+                const groupKey = item.name;
+                const groupObj = finalGroupedData[groupKey];
+                if (!groupObj || !groupObj.entries || groupObj.entries.length === 0) return;
+
+                const dayKey = groupObj.day || "1日目";
+                activeDaysSet.add(dayKey);
+
+                groupObj.entries.forEach(entry => {
+                    const name = (entry.playerName || '').trim();
+                    if (!name) return;
+
+                    const kana = hasKanaMapping ? String(entry.Kana || '').trim() : '';
+                    const bib = playerBibMap[name] !== undefined ? String(playerBibMap[name]).trim() : '';
+
+                    if (!playerMap.has(name)) {
+                        const dayClassesObj = {};
+                        baseDaysOrder.forEach(d => { dayClassesObj[d] = []; });
+                        playerMap.set(name, {
+                            name: name,
+                            kana: kana,
+                            bib: bib,
+                            dayClasses: dayClassesObj
+                        });
+                    }
+
+                    const record = playerMap.get(name);
+                    if (!record.kana && kana) record.kana = kana;
+                    if (!record.bib && bib) record.bib = bib;
+                    if (!record.dayClasses[dayKey]) record.dayClasses[dayKey] = [];
+                    if (!record.dayClasses[dayKey].includes(groupKey)) {
+                        record.dayClasses[dayKey].push(groupKey);
+                    }
+                });
+            });
+
+            const players = Array.from(playerMap.values());
+            if (players.length === 0) {
+                alert('受付用リストに表示できる選手データがありません。');
+                return;
+            }
+
+            const displayDays = baseDaysOrder.filter(d => activeDaysSet.has(d) || d === "1日目" || d === "2日目");
+            Array.from(activeDaysSet).forEach(d => {
+                if (!displayDays.includes(d)) displayDays.push(d);
+            });
+
+            players.sort((a, b) => {
+                const keyA = a.kana || a.name;
+                const keyB = b.kana || b.name;
+                const cmp = keyA.localeCompare(keyB, 'ja', { sensitivity: 'base', numeric: true });
+                if (cmp !== 0) return cmp;
+                return a.name.localeCompare(b.name, 'ja', { sensitivity: 'base', numeric: true });
+            });
+
+            let headerHtml = `<div class="event-header">`;
+            if (eventMeta.title) headerHtml += `<div class="event-title">${escapeHtml(eventMeta.title)}</div>`;
+            if (eventMeta.subtitle) headerHtml += `<div class="event-subtitle">${escapeHtml(eventMeta.subtitle)}</div>`;
+            if (eventMeta.subtitle2) headerHtml += `<div class="event-subtitle">${escapeHtml(eventMeta.subtitle2)}</div>`;
+            headerHtml += `<div class="session-heading">選手受付リスト（あいうえお順）</div>`;
+            headerHtml += `</div>`;
+
+            let thDaysHtml = '';
+            displayDays.forEach(d => {
+                thDaysHtml += `<th>参加種目（${escapeHtml(d)}）</th>`;
+            });
+
+            let rowsHtml = '';
+            players.forEach(p => {
+                const nameDisplay = hasKanaMapping && p.kana
+                    ? `<strong>${escapeHtml(p.name)}</strong> <span class="kana-sub">(${escapeHtml(p.kana)})</span>`
+                    : `<strong>${escapeHtml(p.name)}</strong>`;
+                const bibDisplay = p.bib !== ''
+                    ? `<span class="bib-badge">${escapeHtml(p.bib)}</span>`
+                    : `<span class="bib-empty">-</span>`;
+
+                let tdDaysHtml = '';
+                displayDays.forEach(d => {
+                    const list = p.dayClasses[d] || [];
+                    tdDaysHtml += `<td>${list.length > 0 ? escapeHtml(list.join('、')) : '<span class="bib-empty">-</span>'}</td>`;
+                });
+
+                rowsHtml += `<tr>
+                    <td class="col-name">${nameDisplay}</td>
+                    <td class="col-bib">${bibDisplay}</td>
+                    ${tdDaysHtml}
+                </tr>`;
+            });
+
+            const win = window.open('', '_blank');
+            if (!win) {
+                alert('ポップアップがブロックされました。ブラウザのポップアップ許可をご確認ください。');
+                return;
+            }
+
+            win.document.write(`<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>選手受付リスト（あいうえお順）</title>
+    <style>
+        body { font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif; margin: 20px; color: #111; }
+        .no-print { margin-bottom: 16px; padding: 10px 14px; background: #f0f4f8; border: 1px solid #cbd5e1; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .no-print button { background: #0e7490; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .no-print .close-btn { background: #64748b; margin-left: 8px; }
+        .event-header { margin-bottom: 14px; border-bottom: 2px solid #222; padding-bottom: 8px; }
+        .event-title { font-size: 16px; font-weight: bold; }
+        .event-subtitle { font-size: 12px; color: #444; }
+        .session-heading { font-size: 14px; font-weight: bold; margin-top: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+        th, td { border: 1px solid #888; padding: 6px 8px; text-align: left; vertical-align: middle; }
+        th { background: #f5f5f5; }
+        .col-name { width: 22%; white-space: nowrap; }
+        .col-bib { width: 9%; text-align: center; white-space: nowrap; }
+        .kana-sub { font-size: 10px; color: #555; font-weight: normal; }
+        .bib-badge { font-weight: bold; font-size: 13px; }
+        .bib-empty { color: #999; }
+        @media print {
+            body { margin: 8mm; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <span>氏名をあいうえお順に並べ、名前の横にBib Noと開催日別の参加種目列を表示しています（全${players.length}名）。</span>
+        <div>
+            <button onclick="window.print()">印刷 / PDF保存</button>
+            <button class="close-btn" onclick="window.close()">閉じて編集に戻る</button>
+        </div>
+    </div>
+    ${headerHtml}
+    <table>
+        <thead>
+            <tr>
+                <th class="col-name">氏名${hasKanaMapping ? '（フリガナ）' : ''}</th>
+                <th class="col-bib">Bib No</th>
+                ${thDaysHtml}
+            </tr>
+        </thead>
+        <tbody>
+            ${rowsHtml}
+        </tbody>
+    </table>
+</body>
+</html>`);
+            win.document.close();
+        }
+
+        function openPrintPreview() {
+            saveEventMeta();
+            saveCurrentDaySettings();
+
+            const activeMappings = getActiveMappings(true);
+            const daysOrder = ["1日目", "2日目", "3日目"];
+
+            let bodyHtml = '';
+            let renderedPageCount = 0;
+
+            daysOrder.forEach((dayKey) => {
+                const classesInDay = classDataList.filter(item => {
+                    const gObj = finalGroupedData[item.name];
+                    return gObj && gObj.day === dayKey && gObj.entries && gObj.entries.length > 0;
+                });
+                if (classesInDay.length === 0) return;
+
+                const dSet = daySettings[dayKey] || {};
+                const isDoubleRun = dSet.runMode === 'double';
+                const headingText = [dSet.sessionTitle, dSet.dateStr].filter(Boolean).join(' - ') || `${dayKey} ${dSet.dateStr || ''}`;
+
+                bodyHtml += `<div class="day-page" style="${renderedPageCount > 0 ? 'page-break-before: always;' : ''}">`;
+                bodyHtml += `<div class="event-header">`;
+                if (eventMeta.title) bodyHtml += `<div class="event-title">${escapeHtml(eventMeta.title)}</div>`;
+                if (eventMeta.subtitle) bodyHtml += `<div class="event-subtitle">${escapeHtml(eventMeta.subtitle)}</div>`;
+                if (eventMeta.subtitle2) bodyHtml += `<div class="event-subtitle">${escapeHtml(eventMeta.subtitle2)}</div>`;
+                bodyHtml += `<div class="session-heading">${escapeHtml(headingText)}</div>`;
+                bodyHtml += `</div>`;
+
+                classesInDay.forEach(item => {
+                    const groupKey = item.name;
+                    const entries = finalGroupedData[groupKey].entries;
+
+                    bodyHtml += `<div class="class-title">${escapeHtml(groupKey)}</div>`;
+                    bodyHtml += `<table><thead><tr>`;
+                    bodyHtml += `<th>発艇順</th><th>Bib</th>`;
+                    if (isDoubleRun) {
+                        bodyHtml += `<th>1漕目</th><th>2漕目</th>`;
+                    } else {
+                        bodyHtml += `<th>発艇時刻</th>`;
+                    }
+                    for (const info of Object.values(activeMappings)) {
+                        bodyHtml += `<th>${escapeHtml(info.label)}</th>`;
+                    }
+                    bodyHtml += `</tr></thead><tbody>`;
+
+                    entries.forEach((entry, idx) => {
+                        const uniqueKey = `${entry.playerName}_${groupKey}`;
+                        const t1 = playerTimeMap[uniqueKey] || '';
+                        const t2 = playerTime2Map[uniqueKey] || '';
+                        const bib = playerBibMap[entry.playerName] !== undefined ? playerBibMap[entry.playerName] : '';
+
+                        bodyHtml += `<tr>`;
+                        bodyHtml += `<td>${idx + 1}</td><td>${escapeHtml(String(bib))}</td>`;
+                        if (isDoubleRun) {
+                            bodyHtml += `<td>${escapeHtml(t1)}</td><td>${escapeHtml(t2)}</td>`;
+                        } else {
+                            bodyHtml += `<td>${escapeHtml(t1)}</td>`;
+                        }
+                        for (const key of Object.keys(activeMappings)) {
+                            bodyHtml += `<td>${escapeHtml(String(entry[key] || ''))}</td>`;
+                        }
+                        bodyHtml += `</tr>`;
+                    });
+
+                    bodyHtml += `</tbody></table>`;
+                });
+
+                bodyHtml += `</div>`;
+                renderedPageCount++;
+            });
+
+            if (!bodyHtml) {
+                alert('プレビュー表示できるスタートリストデータがありません。');
+                return;
+            }
+
+            const win = window.open('', '_blank');
+            if (!win) {
+                alert('ポップアップがブロックされました。ブラウザのポップアップ許可をご確認ください。');
+                return;
+            }
+
+            win.document.write(`<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>スタートリスト チェック・印刷プレビュー</title>
+    <style>
+        body { font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif; margin: 20px; color: #111; }
+        .no-print { margin-bottom: 16px; padding: 10px 14px; background: #f0f4f8; border: 1px solid #cbd5e1; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .no-print button { background: #2563eb; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .no-print .close-btn { background: #64748b; margin-left: 8px; }
+        .event-header { margin-bottom: 14px; border-bottom: 2px solid #222; padding-bottom: 8px; }
+        .event-title { font-size: 16px; font-weight: bold; }
+        .event-subtitle { font-size: 12px; color: #444; }
+        .session-heading { font-size: 14px; font-weight: bold; margin-top: 4px; }
+        .class-title { font-size: 13px; font-weight: bold; margin: 14px 0 4px; padding: 3px 6px; background: #eee; border-left: 4px solid #333; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
+        th, td { border: 1px solid #888; padding: 4px 6px; text-align: left; }
+        th { background: #f5f5f5; }
+        @media print {
+            body { margin: 8mm; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <span>内容を確認し、修正が必要な場合はこのタブを閉じて元の画面で調整してください。</span>
+        <div>
+            <button onclick="window.print()">印刷 / PDF保存</button>
+            <button class="close-btn" onclick="window.close()">閉じて編集に戻る</button>
+        </div>
+    </div>
+    ${bodyHtml}
+</body>
+</html>`);
+            win.document.close();
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function sendToScheduleMaker() {
+            saveEventMeta();
+            saveCurrentDaySettings();
+
+            const daysPayload = {};
+            const dayOrder = ["1日目", "2日目", "3日目"];
+
+            dayOrder.forEach(dayKey => {
+                const classesInDay = classDataList.filter(item => {
+                    const gObj = finalGroupedData[item.name];
+                    return gObj && gObj.day === dayKey && gObj.entries && gObj.entries.length > 0;
+                });
+                if (classesInDay.length === 0) return;
+
+                const dSet = daySettings[dayKey] || {};
+                const intervalSec = ((parseInt(dSet.intMin, 10) || 0) * 60) + (parseInt(dSet.intSec, 10) || 0);
+                const gapSec = ((parseInt(dSet.gapMin, 10) || 0) * 60) + (parseInt(dSet.gapSec, 10) || 0);
+
+                const events = classesInDay.map(item => {
+                    const groupKey = item.name;
+                    const entries = finalGroupedData[groupKey].entries;
+                    const firstEntry = entries[0];
+                    const lastEntry = entries[entries.length - 1];
+                    const firstTime = firstEntry ? (playerTimeMap[`${firstEntry.playerName}_${groupKey}`] || "") : "";
+                    const lastTime = lastEntry ? (playerTimeMap[`${lastEntry.playerName}_${groupKey}`] || "") : "";
+                    const firstTime2 = firstEntry ? (playerTime2Map[`${firstEntry.playerName}_${groupKey}`] || "") : "";
+
+                    return {
+                        className: groupKey,
+                        count: entries.length,
+                        intervalSec: intervalSec > 0 ? intervalSec : 60,
+                        startTime: firstTime,
+                        endTime: lastTime,
+                        secondStartTime: firstTime2
+                    };
+                });
+
+                daysPayload[dayKey] = {
+                    dayKey: dayKey,
+                    dateStr: dSet.dateStr || "",
+                    sessionTitle: dSet.sessionTitle || "",
+                    runMode: dSet.runMode || "single",
+                    startTime: dSet.startTime || "09:00",
+                    secondStartTime: dSet.secondStartTime || "11:00",
+                    intervalSec: intervalSec > 0 ? intervalSec : 60,
+                    gapSec: gapSec,
+                    events: events
+                };
+            });
+
+            if (Object.keys(daysPayload).length === 0) {
+                alert('スケジュールへ連携できる種目データがありません。先にスタートリストを作成してください。');
+                return;
+            }
+
+            const payload = {
+                source: "startlist_maker",
+                exportedAt: new Date().toISOString(),
+                meta: {
+                    title: eventMeta.title || "",
+                    subtitle: eventMeta.subtitle || "",
+                    subtitle2: eventMeta.subtitle2 || ""
+                },
+                days: daysPayload
+            };
+
+            try {
+                localStorage.setItem("startlist_to_schedule_bridge_v1", JSON.stringify(payload));
+            } catch (e) {
+                console.error(e);
+                alert('ブラウザへのデータ保存に失敗しました。作業途中CSV（start_list_save.csv）を保存してスケジュール側で読み込んでください。');
+                return;
+            }
+
+            const win = window.open('schedule_maker.html?from=startlist', '_blank');
+            if (!win) {
+                alert('連携データを保存しました。ポップアップがブロックされたため、同じフォルダの schedule_maker.html を直接開いてください。');
+            }
+        }
+    </script>
+</body>
+</html>
