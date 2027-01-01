@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>カヌーゴールシステム（センサー判定付き）</title>
+    <link rel="stylesheet" href="style-photo.css">
+</head>
+<body data-section="GOAL">
+    <header class="top-bar">
+        <h1 id="main-title">ＷＷゴール判定</h1>
+    </header>
+
+    <div id="file-setup" class="setup-box">
+        <p id="loading-message">ラウンドを選択してください</p>
+        <div id="round-buttons-container">
+            <button type="button" class="round-toggle-btn" data-round="予選">予選</button>
+            <button type="button" class="round-toggle-btn" data-round="決勝">決勝</button>
+        </div>
+    </div>
+
+    <main class="split-layout">
+        <!-- 左半分：従来のボタン・名簿入力エリア -->
+        <section class="left-pane">
+            <div id="column-headers"></div>
+            <div id="arrays-container"></div>
+
+            <div id="goal-buttons">
+                <button id="finish-btn">Finish</button>
+                <div class="sub-buttons">
+                    <button id="dnf-btn">DNF</button>
+                    <button id="clear-btn">X</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右半分：光電センサー受信ログ＆採用判定エリア -->
+        <section class="right-pane">
+            <div class="sensor-header">
+                <h2>光電センサー受信ログ</h2>
+                <span id="sensor-status" class="sensor-status">待機中（最終受信: --:--:--.--）</span>
+            </div>
+
+            <div class="sensor-columns">
+                <span>#</span>
+                <span>受信時刻</span>
+                <span>判定 / 操作</span>
+            </div>
+            <div id="sensor-log-container"></div>
+        </section>
+    </main>
+
+    <script src="config.js"></script>
+    <script src="script-photo.js"></script>
+</body>
+</html>
